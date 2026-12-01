@@ -65,6 +65,10 @@ export class UsersPermissionsPage extends BasePage {
     );
     await this.page.waitForTimeout(250);
 
+    const postPromise = this.page
+      .waitForResponse((r) => r.url().includes("/permissions/reports") && r.request().method() === "POST", { timeout: 20000 })
+      .catch(() => null);
+
     await this.saveBtn.click();
     await this.page.waitForTimeout(600);
 
@@ -78,8 +82,23 @@ export class UsersPermissionsPage extends BasePage {
       await verifyBtn.click();
     }
 
+    await postPromise;
+    await this.page.waitForLoadState("domcontentloaded", { timeout: 20000 }).catch(() => {});
     await this.page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
-    await this.page.waitForTimeout(700);
+    await this.page.waitForTimeout(1200);
+
+    // إعادة التحقق بأمان حتى لو أعاد السيرفر توجيه الصفحة بعد الحفظ
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        if (!this.page.url().includes("/permissions/reports")) {
+          await this.openReportPermissions();
+        }
+        return await this.getPermissionState(permissionValue);
+      } catch {
+        await this.page.waitForLoadState("domcontentloaded", { timeout: 10000 }).catch(() => {});
+        await this.page.waitForTimeout(800);
+      }
+    }
     return this.getPermissionState(permissionValue);
   }
 }

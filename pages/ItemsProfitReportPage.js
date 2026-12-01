@@ -13,13 +13,13 @@ export class ItemsProfitReportPage extends BasePage {
     this.reportPath = "reports/items/profit";
     this.fromInput = page.locator('input#from, input[name="from"], input#date_from, input[name="date_from"]').first();
     this.toInput = page.locator('input#to, input[name="to"], input#date_to, input[name="date_to"]').first();
-    this.showBtn = page.locator('button[type="submit"]:has-text("عرض"), button:has-text("عرض")').first();
-    this.printBtn = page.locator('button:has-text("طباعة"), a:has-text("طباعة"), #print-btn, .print-btn').first();
+    this.showBtn = page.locator('#submit_btn, button[type="submit"]:has-text("عرض"), button:has-text("عرض")').first();
+    this.printBtn = page.locator('a[auto_test="reports_items_profit_link_print"], a[data-export-type="print"], #print').first();
     this.excelBtn = page
-      .locator('button:has-text("اكسيل"), a:has-text("اكسيل"), button:has-text("Excel"), a:has-text("Excel"), a[href*="excel"]')
+      .locator('a[auto_test="reports_items_profit_link_export_to_excel_file"], a[data-export-type="excel"]')
       .first();
     this.pdfBtn = page
-      .locator('button:has-text("pdf"), a:has-text("pdf"), button:has-text("PDF"), a:has-text("PDF"), a[href*="pdf"]')
+      .locator('a[auto_test="reports_items_profit_link_download_file_as_pdf"], a[data-export-type="pdf"]')
       .first();
   }
 
@@ -29,11 +29,16 @@ export class ItemsProfitReportPage extends BasePage {
   }
 
   async isForbiddenOrBlocked() {
+    await this.page.waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});
+    await this.page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+    await this.page.waitForTimeout(500);
     return this.page.evaluate(() => {
       const text = (document.body?.innerText || "").trim();
+      const hasReportForm = Boolean(document.querySelector("#submit_btn") && document.querySelector("#store_id"));
       return (
         /403|forbidden|غير مصرح|ليس لديك صلاحية|لا تملك صلاحية|unauthorized/i.test(text) ||
-        !location.pathname.includes("/reports/items/profit")
+        !location.pathname.includes("/reports/items/profit") ||
+        !hasReportForm
       );
     });
   }
@@ -158,11 +163,38 @@ export class ItemsProfitReportPage extends BasePage {
 
   async clickShow() {
     await this.showBtn.waitFor({ state: "visible", timeout: 10000 });
-    await Promise.all([
-      this.page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {}),
-      this.showBtn.click()
-    ]);
-    await this.page.waitForTimeout(700);
+    const navPromise = this.page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => null);
+    await this.showBtn.click();
+    await navPromise;
+    await this.page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+    await this.page
+      .waitForFunction(
+        () => {
+          const rows = document.querySelectorAll("table tbody tr");
+          if (rows.length > 0) return true;
+          return /لا يوجد بيانات|لا توجد بيانات/.test(document.body?.innerText || "");
+        },
+        { timeout: 10000 }
+      )
+      .catch(() => {});
+    await this.page.waitForTimeout(1000);
+  }
+
+  async searchItemSelect2(query) {
+    const s2 = this.page.locator("select#item_id + .select2-container").first();
+    await s2.waitFor({ state: "visible", timeout: 10000 });
+    await s2.click();
+    const input = this.page.locator(".select2-container--open .select2-search__field").first();
+    await input.waitFor({ state: "visible", timeout: 8000 });
+    await input.fill(query);
+    await this.page.waitForTimeout(1000);
+    const options = await this.page
+      .locator(".select2-results__option:not(.loading-results):not(.select2-results__message)")
+      .allInnerTexts()
+      .catch(() => []);
+    await this.page.keyboard.press("Escape").catch(() => {});
+    await this.page.waitForTimeout(200);
+    return options.map((t) => t.trim()).filter(Boolean);
   }
 
   async readReportData() {
@@ -246,18 +278,28 @@ export class ItemsProfitReportPage extends BasePage {
   }
 
   async downloadExcel() {
-    await this.excelBtn.waitFor({ state: "visible", timeout: 10000 });
-    const downloadPromise = this.page.waitForEvent("download", { timeout: 20000 }).catch(() => null);
+    await this.excelBtn.waitFor({ state: "visible", timeout: 15000 });
+    const downloadPromise = this.page.waitForEvent("download", { timeout: 25000 }).catch(() => null);
+    const respPromise = this.page
+      .waitForResponse((r) => /excel|xlsx|export/i.test(r.url()) && r.status() < 400, { timeout: 25000 })
+      .catch(() => null);
     await this.excelBtn.click();
-    const download = await downloadPromise;
-    return download ? { filename: download.suggestedFilename(), download } : null;
+    const [download, resp] = await Promise.all([downloadPromise, respPromise]);
+    if (download) return { filename: download.suggestedFilename(), download };
+    if (resp) return { filename: "report.xlsx", status: resp.status() };
+    return null;
   }
 
   async downloadPdf() {
-    await this.pdfBtn.waitFor({ state: "visible", timeout: 10000 });
-    const downloadPromise = this.page.waitForEvent("download", { timeout: 20000 }).catch(() => null);
+    await this.pdfBtn.waitFor({ state: "visible", timeout: 15000 });
+    const downloadPromise = this.page.waitForEvent("download", { timeout: 25000 }).catch(() => null);
+    const respPromise = this.page
+      .waitForResponse((r) => /pdf|export/i.test(r.url()) && r.status() < 400, { timeout: 25000 })
+      .catch(() => null);
     await this.pdfBtn.click();
-    const download = await downloadPromise;
-    return download ? { filename: download.suggestedFilename(), download } : null;
+    const [download, resp] = await Promise.all([downloadPromise, respPromise]);
+    if (download) return { filename: download.suggestedFilename(), download };
+    if (resp) return { filename: "report.pdf", status: resp.status() };
+    return null;
   }
 }

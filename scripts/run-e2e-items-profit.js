@@ -265,20 +265,26 @@ export async function runE2EItemsProfit({ closeOnFinish = true } = {}) {
   await runTC(
     "profit-tc-006",
     "TC_006: التحقق من تبعية فلتر (الصنف) لفلتر (التصنيف) والبحث بداخله",
-    ["اختيار تصنيف «مشروبات» من قائمة التصنيف", "فحص خيارات قائمة الصنف والتأكد من عرض أصناف التصنيف المحدد فقط"],
+    [
+      "اختيار تصنيف «تصنيف افتراضي» والبحث في قائمة الصنف (Select2) عن «عصير برتقال أرباح»",
+      "اختيار تصنيف «مشروبات» الفارغ والبحث في قائمة الصنف عن نفس الصنف للتأكد من التبعية للتصنيف"
+    ],
     async (assertCheck) => {
       await reportPage.open();
-      const picked = await reportPage.selectFilterByText("category", "مشروبات");
-      assertCheck("اختيار تصنيف مشروبات", "مشروبات", picked ? picked.text : "غير موجود", Boolean(picked));
+      const pickedDefault = await reportPage.selectFilterByText("category", "تصنيف افتراضي");
+      assertCheck("اختيار تصنيف افتراضي", "تصنيف افتراضي", pickedDefault ? pickedDefault.text : "غير موجود", Boolean(pickedDefault));
 
-      const itemOpts = await reportPage.getSelectOptions("item");
-      const names = itemOpts.map((o) => o.text);
-      const hasDrink = names.some((n) => n.includes(ITEM_DRINK));
-      const hasOtherCatItem = names.some((n) => n.includes(ITEM_A));
+      const resultsInDefault = await reportPage.searchItemSelect2("عصير برتقال");
+      const foundInDefault = resultsInDefault.some((n) => n.includes(ITEM_DRINK));
+      assertCheck("البحث الفوري داخل قائمة الصنف (Select2)", ITEM_DRINK, resultsInDefault.join(" | ") || "لا توجد نتائج", foundInDefault);
 
-      assertCheck("ظهور صنف تابع لتصنيف مشروبات", ITEM_DRINK, hasDrink ? "ظاهر" : "غير ظاهر", hasDrink);
-      assertCheck("عدم ظهور أصناف تصنيفات أخرى", `عدم ظهور ${ITEM_A}`, hasOtherCatItem ? "ظهر رغم اختلاف التصنيف" : "غير ظاهر", !hasOtherCatItem);
-      return "فلتر الصنف يعرض أصناف التصنيف المحدد فقط بدقة.";
+      const pickedDrinks = await reportPage.selectFilterByText("category", "مشروبات");
+      assertCheck("تغيير التصنيف إلى مشروبات", "مشروبات", pickedDrinks ? pickedDrinks.text : "غير موجود", Boolean(pickedDrinks));
+
+      const resultsInDrinks = await reportPage.searchItemSelect2("عصير برتقال");
+      const foundInDrinks = resultsInDrinks.some((n) => n.includes(ITEM_DRINK));
+      assertCheck("تبعية قائمة الصنف للتصنيف المحدد (عدم ظهور أصناف تصنيف آخر)", "عدم ظهور الصنف في تصنيف آخر", resultsInDrinks.join(" | ") || "لا توجد نتائج", !foundInDrinks);
+      return "تعمل خاصية البحث الفوري في قائمة الصنف (Select2) وتتبع التصنيف المحدد بدقة.";
     }
   );
 
