@@ -1,0 +1,11 @@
+export { BasePage } from "./BasePage.js";
+export { SettingsPage } from "./SettingsPage.js";
+export { VatsPage } from "./VatsPage.js";
+export { CatalogSetupPage } from "./CatalogSetupPage.js";
+export { ItemsPage } from "./ItemsPage.js";
+export { CouponsPage } from "./CouponsPage.js";
+export { SalesInvoicePage } from "./SalesInvoicePage.js";
+export { UsersPermissionsPage } from "./UsersPermissionsPage.js";
+export { ItemsProfitReportPage } from "./ItemsProfitReportPage.js";
+export { SalesReturnPage } from "./SalesReturnPage.js";
+export { DamagedItemsPage } from "./DamagedItemsPage.js";

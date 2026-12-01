@@ -1,0 +1,85 @@
+import { BasePage } from "./BasePage.js";
+
+export class UsersPermissionsPage extends BasePage {
+  constructor(page) {
+    super(page);
+    this.saveBtn = page
+      .locator('button.auth-submit, button[type="submit"]:has-text("حفظ"), input[type="submit"][value*="حفظ"]')
+      .first();
+  }
+
+  async openUsers() {
+    await this.goto("users");
+    await this.page.locator("table tbody").first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  }
+
+  async findUserPermissionsUrl(username = "anas111") {
+    await this.openUsers();
+    const href = await this.page.evaluate((user) => {
+      const rows = Array.from(document.querySelectorAll("table tbody tr"));
+      const match = rows.find((tr) => tr.innerText.includes(user));
+      if (!match) return null;
+      const permLink = Array.from(match.querySelectorAll("a[href]")).find((a) =>
+        (a.getAttribute("href") || "").includes("/permissions/reports")
+      );
+      return permLink ? permLink.getAttribute("href") : null;
+    }, username);
+    if (!href) {
+      throw new Error(`لم يتم العثور على رابط صلاحيات التقارير للمستخدم (${username}) في /users`);
+    }
+    return href;
+  }
+
+  async openReportPermissions(username = "anas111") {
+    const href = await this.findUserPermissionsUrl(username);
+    await this.goto(href);
+    await this.page.locator('input[type="checkbox"][name="permissions[]"]').first().waitFor({ state: "attached", timeout: 15000 });
+    await this.page.waitForTimeout(300);
+    return href;
+  }
+
+  async getPermissionState(permissionValue = "reports.items.profit") {
+    return this.page.evaluate((val) => {
+      const cb = document.querySelector(`input[type="checkbox"][value="${val}"]`);
+      if (!cb) return { exists: false, checked: false, id: "" };
+      return { exists: true, checked: Boolean(cb.checked), id: cb.id || "" };
+    }, permissionValue);
+  }
+
+  async setReportPermission(permissionValue = "reports.items.profit", enabled = true, { confirmPassword = "1234" } = {}) {
+    const cb = this.page.locator(`input[type="checkbox"][value="${permissionValue}"]`).first();
+    const count = await cb.count();
+    if (!count) {
+      throw new Error(`لم يتم العثور على صلاحية (${permissionValue}) في صفحة صلاحيات التقارير`);
+    }
+
+    await this.page.evaluate(
+      ({ val, state }) => {
+        const el = document.querySelector(`input[type="checkbox"][value="${val}"]`);
+        if (!el) return;
+        el.checked = state;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        if (window.jQuery) window.jQuery(el).prop("checked", state).trigger("change");
+      },
+      { val: permissionValue, state: enabled }
+    );
+    await this.page.waitForTimeout(250);
+
+    await this.saveBtn.click();
+    await this.page.waitForTimeout(600);
+
+    // في بعض الحسابات يظهر مودال التحقق بكلمة المرور بعد الضغط على auth-submit
+    const pwdInput = this.page.locator('.modal.show input[name="password"], input[name="password"]:visible').first();
+    if (await pwdInput.isVisible().catch(() => false)) {
+      await pwdInput.fill(confirmPassword);
+      const verifyBtn = this.page
+        .locator('.modal.show button[type="submit"]:has-text("التحقق"), button[type="submit"]:has-text("التحقق")')
+        .first();
+      await verifyBtn.click();
+    }
+
+    await this.page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+    await this.page.waitForTimeout(700);
+    return this.getPermissionState(permissionValue);
+  }
+}

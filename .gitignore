@@ -1,0 +1,6 @@
+node_modules/
+dist/
+generated-tests/
+playwright-report/
+test-results/.auth-state.json
+*.png

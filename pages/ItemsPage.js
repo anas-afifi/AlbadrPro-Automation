@@ -1,0 +1,149 @@
+import { BasePage } from "./BasePage.js";
+
+export class ItemsPage extends BasePage {
+  constructor(page) {
+    super(page);
+    this.nameInput = page.locator("input#name").first();
+    this.qtyInput = page.locator('input[name*="[quantity]"], input[id^="store_"]').first();
+    this.buyPriceInput = page.locator("input#main_buy_price");
+    this.sellPriceInput = page.locator("input#main_sell_price");
+    this.createBtn = page.locator('button[type="submit"]:has-text("انشاء"), form[action*="/items"] button[type="submit"]').first();
+  }
+
+  async open() {
+    await this.goto("items");
+  }
+
+  async ensureItemsExist(itemsList = []) {
+    await this.open();
+    const existingText = await this.page
+      .locator("table")
+      .allInnerTexts()
+      .then((a) => a.join("\n"))
+      .catch(() => "");
+
+    const results = [];
+    for (const item of itemsList) {
+      if (existingText.includes(item.name)) {
+        results.push({ name: item.name, status: "exists" });
+        continue;
+      }
+
+      await this.goto("items/create");
+      await this.nameInput.waitFor({ state: "visible", timeout: 10000 });
+      await this.nameInput.fill(item.name);
+
+      // اختيار التصنيف إن تم تحديده في بيانات الصنف
+      if (item.categoryName) {
+        await this.page.evaluate((catName) => {
+          const catSel = document.getElementById("category_id") || document.querySelector('select[name="category_id"]');
+          if (!catSel) return;
+          const opt = Array.from(catSel.options).find((o) => o.textContent.trim().includes(catName));
+          if (opt) {
+            catSel.value = opt.value;
+            catSel.dispatchEvent(new Event("change", { bubbles: true }));
+            if (window.jQuery) {
+              window.jQuery(catSel).val(opt.value).trigger("change");
+              if (window.jQuery(catSel).selectpicker) window.jQuery(catSel).selectpicker("refresh");
+            }
+          }
+        }, item.categoryName);
+        await this.page.waitForTimeout(200);
+      }
+
+      // اختيار الوحدة الأساسية إذا لم تكن محددة
+      await this.page.evaluate(() => {
+        const unitSel = document.getElementById("unit_id");
+        if (unitSel && !unitSel.value) {
+          const validOpt = Array.from(unitSel.options).find((o) => o.value && o.value !== "");
+          if (validOpt) {
+            unitSel.value = validOpt.value;
+            unitSel.dispatchEvent(new Event("change", { bubbles: true }));
+            if (window.jQuery) {
+              window.jQuery(unitSel).val(validOpt.value).trigger("change");
+              if (window.jQuery(unitSel).selectpicker) window.jQuery(unitSel).selectpicker("refresh");
+            }
+          }
+        }
+      });
+
+      // اختيار المورد عبر Select2 إذا لم يكن محدداً
+      const hasSupplier = await this.page.evaluate(() => {
+        const s = document.getElementById("suppliers");
+        return !!(s && s.selectedOptions && s.selectedOptions.length > 0);
+      });
+      if (!hasSupplier) {
+        const supS2 = this.page.locator("#suppliers + .select2-container").first();
+        if (await supS2.isVisible().catch(() => false)) {
+          await supS2.click();
+          const s2Input = this.page.locator(".select2-container--open .select2-search__field").first();
+          if (await s2Input.isVisible().catch(() => false)) {
+            await s2Input.fill("مورد");
+          }
+          await this.page.waitForTimeout(700);
+          const firstOpt = this.page
+            .locator(".select2-results__option:not(.loading-results):not(.select2-results__message)")
+            .first();
+          if (await firstOpt.isVisible().catch(() => false)) {
+            await firstOpt.click();
+            await this.page.waitForTimeout(300);
+          }
+        }
+      }
+
+      await this.qtyInput.fill(item.qty);
+
+      // ضبط الضريبة ("0" معفي، "1" غير شامل 15%، "2" شامل 15%)
+      await this.page.evaluate((vatMode) => {
+        const setSelect = (sel, val) => {
+          if (!sel) return;
+          sel.value = val;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          if (window.jQuery) {
+            window.jQuery(sel).val(val).trigger("change");
+            if (window.jQuery(sel).selectpicker) window.jQuery(sel).selectpicker("refresh");
+          }
+        };
+        setSelect(document.getElementById("vat_on_buy"), "0");
+        setSelect(document.getElementById("vat_on_sell"), vatMode);
+
+        if (vatMode !== "0") {
+          const vatIdSel = document.getElementById("vat_on_sell_id");
+          if (vatIdSel) {
+            const vatOpt =
+              Array.from(vatIdSel.options).find((o) => o.value && o.textContent.includes("15")) ||
+              Array.from(vatIdSel.options).find((o) => o.value && o.textContent.includes("القيمة المضافة")) ||
+              Array.from(vatIdSel.options).find((o) => o.value);
+            if (vatOpt) {
+              vatOpt.selected = true;
+              vatIdSel.value = vatOpt.value;
+              vatIdSel.dispatchEvent(new Event("change", { bubbles: true }));
+              if (window.jQuery) {
+                window.jQuery(vatIdSel).val([vatOpt.value]).trigger("change");
+                if (window.jQuery(vatIdSel).selectpicker) window.jQuery(vatIdSel).selectpicker("refresh");
+              }
+            }
+          }
+        }
+      }, item.vatOnSell || "0");
+
+      await this.page.waitForTimeout(300);
+      await this.buyPriceInput.fill(item.buyPrice);
+      await this.sellPriceInput.fill(item.sellPrice);
+
+      const postPromise = this.page
+        .waitForResponse((r) => r.url().includes("/items") && r.request().method() === "POST", { timeout: 25000 })
+        .catch(() => null);
+      await this.createBtn.click();
+      const postResp = await postPromise;
+      await this.page.waitForTimeout(900);
+
+      if (postResp && postResp.status() >= 400) {
+        const body = await postResp.text().catch(() => "");
+        throw new Error(`فشل حفظ الصنف "${item.name}" (HTTP ${postResp.status()}): ${body.slice(0, 200)}`);
+      }
+      results.push({ name: item.name, status: "created", sellPrice: item.sellPrice });
+    }
+    return results;
+  }
+}

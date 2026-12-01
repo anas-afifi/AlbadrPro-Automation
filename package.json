@@ -1,0 +1,33 @@
+{
+  "name": "albadrpro",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dashboard": "node scripts/dashboard-server.js",
+    "record": "node scripts/record-result.js",
+    "clean": "node scripts/clean.js",
+    "setup": "node scripts/run-setup-account.js",
+    "setup:coupons": "node scripts/run-setup-coupons.js",
+    "setup:items-profit": "node scripts/run-setup-items-profit.js",
+    "suite:maintenance": "node scripts/run-suite.js e2e",
+    "suite:e2e": "node scripts/run-suite.js e2e",
+    "suite:coupons": "node scripts/run-suite-coupons.js",
+    "suite:items-profit": "node scripts/run-suite-items-profit.js",
+    "suite:all": "node scripts/run-suite-all.js",
+    "e2e": "node scripts/run-e2e-maintenance.js",
+    "e2e:maintenance": "node scripts/run-e2e-maintenance.js",
+    "e2e:coupons": "node scripts/run-e2e-coupons.js",
+    "e2e:items-profit": "node scripts/run-e2e-items-profit.js"
+  },
+  "dependencies": {
+    "commander": "^14.0.2",
+    "csv-parse": "^6.1.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@playwright/test": "^1.56.1",
+    "typescript": "^5.9.3"
+  }
+}

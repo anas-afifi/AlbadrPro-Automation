@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AlbadrPro Test Dashboard</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --green: #16a34a;
+      --red: #dc2626;
+      --blue: #2563eb;
+      --purple: #7c3aed;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: white;
+      padding: 22px 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.15);
+    }
+    header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.2px; }
+    header .sub { font-size: 13px; color: rgba(255,255,255,0.75); margin-top: 4px; }
+    .header-actions { display: flex; gap: 10px; align-items: center; }
+    header button {
+      border: 1px solid rgba(255,255,255,.3);
+      background: rgba(255,255,255,.1);
+      color: white;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    header button:hover { background: rgba(255,255,255,.2); }
+    header button.danger-btn {
+      background: rgba(220, 38, 38, 0.85);
+      border-color: rgba(254, 202, 202, 0.55);
+    }
+    header button.danger-btn:hover { background: #dc2626; }
+    .assertions-box { margin-top: 12px; }
+    .assertions-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; direction: rtl; text-align: right; background: #fff; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .assertions-table th, .assertions-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .assertions-table th { background: #f8fafc; color: #334155; font-weight: 700; }
+    .assertions-table tr:last-child td { border-bottom: none; }
+    .assert-pass { color: var(--green); font-weight: 700; }
+    .assert-fail { color: var(--red); font-weight: 700; }
+    main { max-width: 1180px; margin: auto; padding: 28px 20px 56px; }
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid var(--border); padding-bottom: 12px; flex-wrap: wrap; }
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all .15s ease;
+    }
+    .tab:hover { border-color: var(--blue); }
+    .tab.active { background: #1e3a8a; color: white; border-color: #1e3a8a; box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25); }
+    .tab .count { background: rgba(100,116,139,.15); color: inherit; border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+    .tab.active .count { background: rgba(255,255,255,.22); }
+
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .stat, .test { background: var(--card); border-radius: 14px; box-shadow: 0 2px 12px rgba(15, 23, 42, .06); border: 1px solid var(--border); }
+    .stat { padding: 18px 20px; }
+    .stat span { display: block; color: var(--muted); font-size: 13px; font-weight: 500; }
+    .stat strong { display: block; margin-top: 6px; font-size: 28px; font-weight: 700; }
+
+    .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
+    .toolbar h2 { margin: 0; font-size: 18px; }
+    select { border: 1px solid var(--border); border-radius: 8px; padding: 8px 30px 8px 12px; background: white; font-size: 14px; }
+
+    .section-group { margin-bottom: 32px; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .section-header h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+
+    .tests { display: grid; gap: 14px; }
+    .test { padding: 18px 20px; border-left: 6px solid var(--green); transition: box-shadow .12s ease; }
+    .test:hover { box-shadow: 0 6px 20px rgba(15, 23, 42, .09); }
+    .test.failed { border-left-color: var(--red); }
+    .test.running { border-left-color: var(--blue); }
+
+    .test-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    .test-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .test-title { font-weight: 700; font-size: 16px; }
+    .badges { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .badge { font-size: 12px; text-transform: uppercase; border-radius: 999px; padding: 5px 10px; color: white; background: var(--green); font-weight: 700; letter-spacing: 0.3px; }
+    .badge.failed { background: var(--red); }
+    .badge.running { background: var(--blue); }
+
+    .type-badge { font-size: 11px; text-transform: uppercase; border-radius: 6px; padding: 3px 8px; font-weight: 700; letter-spacing: .3px; }
+    .type-badge.e2e { background: #ede9fe; color: var(--purple); border: 1px solid #ddd6fe; }
+    .type-badge.testcase { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+
+    .meta { margin-top: 6px; color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .message { margin-top: 12px; padding: 10px 14px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border); font-size: 14px; line-height: 1.5; }
+    .test.failed .message { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+
+    details { margin-top: 12px; }
+    summary { cursor: pointer; color: #334155; font-weight: 600; font-size: 14px; user-select: none; }
+    ol { margin: 8px 0 0; padding-left: 22px; color: #334155; font-size: 14px; line-height: 1.6; }
+
+    .empty { padding: 40px; text-align: center; background: white; border-radius: 12px; color: var(--muted); border: 1px solid var(--border); }
+    @media (max-width: 700px) { .stats { grid-template-columns: repeat(2, 1fr); } header { padding: 18px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AlbadrPro Test Results Dashboard</h1>
+      <div class="sub">E2E Scenarios & Detailed Test Cases</div>
+    </div>
+    <div class="header-actions">
+      <button id="clear-data" class="danger-btn">🗑️ حذف البيانات</button>
+      <button id="refresh">Refresh</button>
+    </div>
+  </header>
+  <main>
+    <nav class="tabs" id="type-tabs">
+      <button class="tab active" data-type="all">All <span class="count" id="count-all">0</span></button>
+      <button class="tab" data-type="e2e">E2E Scenarios <span class="count" id="count-e2e">0</span></button>
+      <button class="tab" data-type="testcase">Detailed Test Cases <span class="count" id="count-testcase">0</span></button>
+    </nav>
+    <section class="stats">
+      <div class="stat"><span>Total tests</span><strong id="total">0</strong></div>
+      <div class="stat"><span>Passed</span><strong id="passed" style="color:var(--green)">0</strong></div>
+      <div class="stat"><span>Failed</span><strong id="failed" style="color:var(--red)">0</strong></div>
+      <div class="stat"><span>Pass rate</span><strong id="rate">0%</strong></div>
+    </section>
+    <div class="toolbar">
+      <h2 id="view-title">All Results (Separated by Type)</h2>
+      <select id="filter">
+        <option value="all">All statuses</option>
+        <option value="passed">Passed</option>
+        <option value="failed">Failed</option>
+        <option value="running">Running</option>
+      </select>
+    </div>
+    <section id="tests"></section>
+  </main>
+
+  <script>
+    let results = [];
+    let activeType = "all";
+    const statusClass = (status) => ["passed", "failed", "running"].includes(status) ? status : "failed";
+    const resolveType = (result) => {
+      const t = String(result?.type || "").toLowerCase();
+      if (t === "e2e" || t === "scenario" || t === "e2e-scenario") return "e2e";
+      if (t === "testcase" || t === "tc" || t === "test-case") return "testcase";
+      return /^e2e[-_:\s]/i.test(String(result?.id || "")) ? "e2e" : "testcase";
+    };
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;" })[char]);
+
+    async function loadResults() {
+      try {
+        const response = await fetch("/results.json", { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        results = await response.json();
+        if (!Array.isArray(results)) results = [];
+      } catch (error) {
+        results = [];
+        document.getElementById("tests").innerHTML = `<div class="empty">Unable to load results: ${escapeHtml(error.message)}</div>`;
+      }
+      render();
+    }
+
+    function renderCard(result) {
+      const status = statusClass(result.status);
+      const itemType = resolveType(result);
+      const typeLabel = itemType === "e2e" ? "E2E Scenario" : "Test Case";
+      const assertions = Array.isArray(result.assertions) && result.assertions.length
+        ? `<details class="assertions-box" open><summary>Assertions (${result.assertions.filter((a) => a.passed).length}/${result.assertions.length} Passed)</summary><table class="assertions-table"><thead><tr><th>الفحص (Assertion)</th><th>المتوقع (Expected)</th><th>الفعلي (Actual)</th><th>الحالة</th></tr></thead><tbody>${result.assertions.map((a) => `<tr><td>${escapeHtml(a.label)}</td><td>${escapeHtml(a.expected)}</td><td>${escapeHtml(a.actual)}</td><td class="${a.passed ? "assert-pass" : "assert-fail"}">${a.passed ? "✔ Passed" : "✖ Failed"}</td></tr>`).join("")}</tbody></table></details>`
+        : "";
+      const steps = Array.isArray(result.steps) && result.steps.length
+        ? `<details><summary>Steps (${result.steps.length})</summary><ol>${result.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol></details>`
+        : "";
+      const date = result.startedAt ? new Date(result.startedAt).toLocaleString() : "Not recorded";
+      return `<article class="test ${status}">
+        <div class="test-head">
+          <div>
+            <div class="test-title-row">
+              <span class="type-badge ${itemType}">${typeLabel}</span>
+              <span class="test-title">${escapeHtml(result.id || "")} — ${escapeHtml(result.title || "Untitled test")}</span>
+            </div>
+            <div class="meta">
+              <span>🕒 ${escapeHtml(date)}</span>
+              ${result.duration ? `<span>⏱ ${escapeHtml(result.duration)} ms</span>` : ""}
+            </div>
+          </div>
+          <div class="badges"><span class="badge ${status}">${escapeHtml(status)}</span></div>
+        </div>
+        ${result.message ? `<div class="message">${escapeHtml(result.message)}</div>` : ""}
+        ${assertions}
+        ${steps}
+      </article>`;
+    }
+
+    function render() {
+      const filter = document.getElementById("filter").value;
+      const e2eAll = results.filter((r) => resolveType(r) === "e2e");
+      const tcAll = results.filter((r) => resolveType(r) === "testcase");
+
+      document.getElementById("count-all").textContent = results.length;
+      document.getElementById("count-e2e").textContent = e2eAll.length;
+      document.getElementById("count-testcase").textContent = tcAll.length;
+
+      const scoped = results.filter((r) => activeType === "all" || resolveType(r) === activeType);
+      const visible = scoped.filter((result) => filter === "all" || result.status === filter);
+      const passed = scoped.filter((result) => result.status === "passed").length;
+      const failed = scoped.filter((result) => result.status === "failed").length;
+
+      document.getElementById("total").textContent = scoped.length;
+      document.getElementById("passed").textContent = passed;
+      document.getElementById("failed").textContent = failed;
+      document.getElementById("rate").textContent = scoped.length ? `${Math.round(passed / scoped.length * 100)}%` : "0%";
+
+      const titleMap = {
+        all: "All Results (E2E Scenarios & Detailed Test Cases)",
+        e2e: "E2E Scenarios (سيناريوهات End-to-End المتكاملة)",
+        testcase: "Detailed Test Cases (حالات الاختبار المفصلة)"
+      };
+      document.getElementById("view-title").textContent = titleMap[activeType] || "Test Results";
+
+      const container = document.getElementById("tests");
+      if (!visible.length) {
+        container.innerHTML = `<div class="empty">No test results match this filter.</div>`;
+        return;
+      }
+
+      if (activeType === "all") {
+        const visibleE2E = visible.filter((r) => resolveType(r) === "e2e");
+        const visibleTC = visible.filter((r) => resolveType(r) === "testcase");
+        let html = "";
+        html += `<div class="section-group">
+          <div class="section-header"><h3><span class="type-badge e2e">E2E Scenarios</span> سيناريوهات E2E المتكاملة (${visibleE2E.length})</h3></div>
+          ${visibleE2E.length ? `<div class="tests">${visibleE2E.map(renderCard).join("")}</div>` : `<div class="empty">لا توجد سيناريوهات E2E مسجلة حالياً.</div>`}
+        </div>`;
+        html += `<div class="section-group">
+          <div class="section-header"><h3><span class="type-badge testcase">Test Cases</span> حالات الاختبار المفصلة (${visibleTC.length})</h3></div>
+          ${visibleTC.length ? `<div class="tests">${visibleTC.map(renderCard).join("")}</div>` : `<div class="empty">لا توجد حالات اختبار مفصلة مسجلة حالياً.</div>`}
+        </div>`;
+        container.innerHTML = html;
+      } else {
+        container.innerHTML = `<div class="tests">${visible.map(renderCard).join("")}</div>`;
+      }
+    }
+
+    document.querySelectorAll("#type-tabs .tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#type-tabs .tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeType = btn.dataset.type;
+        render();
+      });
+    });
+
+    document.getElementById("filter").addEventListener("change", render);
+    document.getElementById("refresh").addEventListener("click", loadResults);
+    document.getElementById("clear-data").addEventListener("click", async () => {
+      if (!confirm("هل تريد حذف جميع نتائج الاختبارات والصور من لوحة التحكم؟")) return;
+      try {
+        const res = await fetch("/api/clear", { method: "POST" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        lastSnapshot = "[]\n";
+        await loadResults();
+      } catch (err) {
+        alert("تعذر حذف البيانات: " + err.message);
+      }
+    });
+    loadResults();
+
+    let lastSnapshot = null;
+    async function pollResults() {
+      try {
+        const response = await fetch("/results.json", { cache: "no-store" });
+        if (!response.ok) return;
+        const text = await response.text();
+        if (lastSnapshot !== null && text !== lastSnapshot) await loadResults();
+        lastSnapshot = text;
+      } catch {}
+    }
+    pollResults();
+    setInterval(pollResults, 3000);
+  </script>
+</body>
+</html>
