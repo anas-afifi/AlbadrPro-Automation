@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureAndOpenDashboard } from "./open-dashboard.js";
+import { ENV_NAME } from "../config/environments.js";
 
 // Usage:
 //   node scripts/record-result.js --id <id> --title <title> --status passed|failed
@@ -75,6 +76,7 @@ if (args.assertions) {
 const entry = {
   id: args.id,
   title: args.title,
+  env: String(args.env || ENV_NAME || "test").trim().toLowerCase(),
   type: resolveType(args.type, args.id),
   status: args.status,
   startedAt: args.started || new Date().toISOString(),
@@ -85,12 +87,14 @@ const entry = {
   message: args.message || ""
 };
 
-const index = results.findIndex((result) => result.id === entry.id);
+const index = results.findIndex(
+  (result) => result.id === entry.id && String(result.env || "test").toLowerCase() === entry.env
+);
 if (index >= 0) results[index] = entry;
 else results.push(entry);
 
 await writeFile(resultsPath, JSON.stringify(results, null, 2) + "\n", "utf8");
-console.log(`${index >= 0 ? "Updated" : "Added"} "${entry.id}" (${entry.status}) in results.json`);
+console.log(`${index >= 0 ? "Updated" : "Added"} "${entry.id}" [${entry.env}] (${entry.status}) in results.json`);
 
 if (args["no-open"] !== "true") {
   await ensureAndOpenDashboard();

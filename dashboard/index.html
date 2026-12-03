@@ -106,6 +106,10 @@
     .type-badge { font-size: 11px; text-transform: uppercase; border-radius: 6px; padding: 3px 8px; font-weight: 700; letter-spacing: .3px; }
     .type-badge.e2e { background: #ede9fe; color: var(--purple); border: 1px solid #ddd6fe; }
     .type-badge.testcase { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .env-badge { font-size: 11px; text-transform: uppercase; border-radius: 6px; padding: 3px 8px; font-weight: 700; letter-spacing: .3px; }
+    .env-badge.test { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .env-badge.staging { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .toolbar-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
     .meta { margin-top: 6px; color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .message { margin-top: 12px; padding: 10px 14px; background: #f8fafc; border-radius: 8px; border: 1px solid var(--border); font-size: 14px; line-height: 1.5; }
@@ -144,12 +148,19 @@
     </section>
     <div class="toolbar">
       <h2 id="view-title">All Results (Separated by Type)</h2>
-      <select id="filter">
-        <option value="all">All statuses</option>
-        <option value="passed">Passed</option>
-        <option value="failed">Failed</option>
-        <option value="running">Running</option>
-      </select>
+      <div class="toolbar-filters">
+        <select id="env-filter">
+          <option value="all">All environments</option>
+          <option value="test">Test</option>
+          <option value="staging">Staging</option>
+        </select>
+        <select id="filter">
+          <option value="all">All statuses</option>
+          <option value="passed">Passed</option>
+          <option value="failed">Failed</option>
+          <option value="running">Running</option>
+        </select>
+      </div>
     </div>
     <section id="tests"></section>
   </main>
@@ -183,6 +194,8 @@
       const status = statusClass(result.status);
       const itemType = resolveType(result);
       const typeLabel = itemType === "e2e" ? "E2E Scenario" : "Test Case";
+      const envName = String(result.env || "test").toLowerCase();
+      const envClass = envName === "staging" ? "staging" : "test";
       const assertions = Array.isArray(result.assertions) && result.assertions.length
         ? `<details class="assertions-box" open><summary>Assertions (${result.assertions.filter((a) => a.passed).length}/${result.assertions.length} Passed)</summary><table class="assertions-table"><thead><tr><th>الفحص (Assertion)</th><th>المتوقع (Expected)</th><th>الفعلي (Actual)</th><th>الحالة</th></tr></thead><tbody>${result.assertions.map((a) => `<tr><td>${escapeHtml(a.label)}</td><td>${escapeHtml(a.expected)}</td><td>${escapeHtml(a.actual)}</td><td class="${a.passed ? "assert-pass" : "assert-fail"}">${a.passed ? "✔ Passed" : "✖ Failed"}</td></tr>`).join("")}</tbody></table></details>`
         : "";
@@ -194,6 +207,7 @@
         <div class="test-head">
           <div>
             <div class="test-title-row">
+              <span class="env-badge ${envClass}">${escapeHtml(envName)}</span>
               <span class="type-badge ${itemType}">${typeLabel}</span>
               <span class="test-title">${escapeHtml(result.id || "")} — ${escapeHtml(result.title || "Untitled test")}</span>
             </div>
@@ -212,14 +226,16 @@
 
     function render() {
       const filter = document.getElementById("filter").value;
-      const e2eAll = results.filter((r) => resolveType(r) === "e2e");
-      const tcAll = results.filter((r) => resolveType(r) === "testcase");
+      const envFilter = document.getElementById("env-filter").value;
+      const envScoped = results.filter((r) => envFilter === "all" || String(r.env || "test").toLowerCase() === envFilter);
+      const e2eAll = envScoped.filter((r) => resolveType(r) === "e2e");
+      const tcAll = envScoped.filter((r) => resolveType(r) === "testcase");
 
-      document.getElementById("count-all").textContent = results.length;
+      document.getElementById("count-all").textContent = envScoped.length;
       document.getElementById("count-e2e").textContent = e2eAll.length;
       document.getElementById("count-testcase").textContent = tcAll.length;
 
-      const scoped = results.filter((r) => activeType === "all" || resolveType(r) === activeType);
+      const scoped = envScoped.filter((r) => activeType === "all" || resolveType(r) === activeType);
       const visible = scoped.filter((result) => filter === "all" || result.status === filter);
       const passed = scoped.filter((result) => result.status === "passed").length;
       const failed = scoped.filter((result) => result.status === "failed").length;
@@ -270,6 +286,7 @@
     });
 
     document.getElementById("filter").addEventListener("change", render);
+    document.getElementById("env-filter").addEventListener("change", render);
     document.getElementById("refresh").addEventListener("click", loadResults);
     document.getElementById("clear-data").addEventListener("click", async () => {
       if (!confirm("هل تريد حذف جميع نتائج الاختبارات والصور من لوحة التحكم؟")) return;

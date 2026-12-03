@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { BASE_URL } from "./config/environments.js";
 
 export default defineConfig({
   testDir: "./tests",
@@ -8,6 +9,7 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
+    baseURL: BASE_URL,
     headless: false,
     trace: "on-first-retry"
   },

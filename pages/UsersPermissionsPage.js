@@ -1,4 +1,5 @@
 import { BasePage } from "./BasePage.js";
+import { AUTH_PASSWORD, AUTH_USERNAME } from "../config/environments.js";
 
 export class UsersPermissionsPage extends BasePage {
   constructor(page) {
@@ -13,7 +14,7 @@ export class UsersPermissionsPage extends BasePage {
     await this.page.locator("table tbody").first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
   }
 
-  async findUserPermissionsUrl(username = "anas111") {
+  async findUserPermissionsUrl(username = AUTH_USERNAME) {
     await this.openUsers();
     const href = await this.page.evaluate((user) => {
       const rows = Array.from(document.querySelectorAll("table tbody tr"));
@@ -30,7 +31,7 @@ export class UsersPermissionsPage extends BasePage {
     return href;
   }
 
-  async openReportPermissions(username = "anas111") {
+  async openReportPermissions(username = AUTH_USERNAME) {
     const href = await this.findUserPermissionsUrl(username);
     await this.goto(href);
     await this.page.locator('input[type="checkbox"][name="permissions[]"]').first().waitFor({ state: "attached", timeout: 15000 });
@@ -46,7 +47,7 @@ export class UsersPermissionsPage extends BasePage {
     }, permissionValue);
   }
 
-  async setReportPermission(permissionValue = "reports.items.profit", enabled = true, { confirmPassword = "1234" } = {}) {
+  async setReportPermission(permissionValue = "reports.items.profit", enabled = true, { confirmPassword = AUTH_PASSWORD } = {}) {
     const cb = this.page.locator(`input[type="checkbox"][value="${permissionValue}"]`).first();
     const count = await cb.count();
     if (!count) {

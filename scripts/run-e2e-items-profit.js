@@ -143,7 +143,7 @@ export async function runE2EItemsProfit({ closeOnFinish = true } = {}) {
       "تفعيل الصلاحية والضغط على حفظ"
     ],
     async (assertCheck) => {
-      await permsPage.openReportPermissions("anas111");
+      await permsPage.openReportPermissions();
       const before = await permsPage.getPermissionState("reports.items.profit");
       assertCheck("ظهور صلاحية التقرير الجديدة", "موجودة (reports.items.profit)", before.exists ? `موجودة (${before.id})` : "غير موجودة", before.exists);
 
@@ -189,7 +189,7 @@ export async function runE2EItemsProfit({ closeOnFinish = true } = {}) {
     ],
     async (assertCheck) => {
       try {
-        await permsPage.openReportPermissions("anas111");
+        await permsPage.openReportPermissions();
         await permsPage.setReportPermission("reports.items.profit", false);
 
         const menuCheck = await reportPage.isVisibleInReportsMenu();
@@ -200,7 +200,7 @@ export async function runE2EItemsProfit({ closeOnFinish = true } = {}) {
         assertCheck("منع الوصول عبر الرابط المباشر", "ممنوع (403 أو إعادة توجيه)", blocked ? "تم المنع بنجاح" : "تم الفتح رغم إلغاء الصلاحية!", blocked);
         return "اختفى التقرير من القائمة وتم منع الوصول عبر الرابط المباشر بنجاح.";
       } finally {
-        await permsPage.openReportPermissions("anas111").catch(() => {});
+        await permsPage.openReportPermissions().catch(() => {});
         await permsPage.setReportPermission("reports.items.profit", true).catch(() => {});
       }
     }

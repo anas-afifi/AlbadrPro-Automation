@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "env:test": "node scripts/run-env.js test",
+    "env:staging": "node scripts/run-env.js staging",
     "dashboard": "node scripts/dashboard-server.js",
     "record": "node scripts/record-result.js",
     "clean": "node scripts/clean.js",
@@ -16,6 +18,8 @@
     "suite:coupons-returns": "node scripts/run-suite-coupons-returns.js",
     "suite:items-profit": "node scripts/run-suite-items-profit.js",
     "suite:all": "node scripts/run-suite-all.js",
+    "suite:all:test": "node scripts/run-env.js test suite:all",
+    "suite:all:staging": "node scripts/run-env.js staging suite:all",
     "e2e": "node scripts/run-e2e-maintenance.js",
     "e2e:maintenance": "node scripts/run-e2e-maintenance.js",
     "e2e:coupons": "node scripts/run-e2e-coupons.js",

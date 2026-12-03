@@ -1,11 +1,18 @@
 import { chromium } from "playwright";
 import { existsSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  AUTH_PASSWORD,
+  AUTH_STATE_FILE,
+  AUTH_USERNAME,
+  BASE_URL,
+  ENV_NAME
+} from "../config/environments.js";
 
-const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const authFile = path.join(directory, "test-results", ".auth-state.json");
-export const base = "https://albadr2024.albadrsales.com/test/erp/public/";
+const authFile = AUTH_STATE_FILE;
+export const base = BASE_URL;
+export const envName = ENV_NAME;
+export const authUsername = AUTH_USERNAME;
+export const authPassword = AUTH_PASSWORD;
 
 let sharedSession = null;
 
@@ -55,14 +62,14 @@ export async function getLoggedInSession({ slowMo = 450 } = {}) {
   // التحقق مما إذا كانت الجلسة المحفوظة مسجلة الدخول بالفعل، وإلا نسجل الدخول مرة واحدة فقط
   await page.goto(base + "home", { waitUntil: "domcontentloaded", timeout: 30000 });
   if (page.url().includes("/login")) {
-    await page.locator("input[name=user_name]").fill("anas111");
-    await page.locator("input[type=password]").fill("1234");
+    await page.locator("input[name=user_name]").fill(authUsername);
+    await page.locator("input[type=password]").fill(authPassword);
     await page.locator("button[type=submit], input[type=submit]").first().click();
     await page.waitForURL(/\/home/, { timeout: 20000 });
     await context.storageState({ path: authFile }).catch(() => {});
-    console.log("✔ تم تسجيل الدخول بحساب anas111 (مرة واحدة) وحفظ الجلسة");
+    console.log(`✔ [${envName}] تم تسجيل الدخول بحساب ${authUsername} (مرة واحدة) وحفظ الجلسة (${base})`);
   } else {
-    console.log("✔ تم استخدام جلسة الدخول الحالية لحساب anas111 بدون إعادة تسجيل دخول");
+    console.log(`✔ [${envName}] تم استخدام جلسة الدخول الحالية لحساب ${authUsername} بدون إعادة تسجيل دخول (${base})`);
   }
 
   sharedSession = { browser, context, page };

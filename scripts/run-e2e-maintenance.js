@@ -226,11 +226,11 @@ async function createMaintenanceOrder(orderCase, index) {
   await page.waitForTimeout(400);
 
   // التحقق من أن #client_id له قيمة، وإلا نختاره برمجياً أو عبر AJAX
-  const hasClient = await page.evaluate(async () => {
+  const hasClient = await page.evaluate(async (baseUrl) => {
     const sel = document.getElementById("client_id");
     if (sel && sel.value) return true;
     if (window.jQuery) {
-      const res = await fetch("https://albadr2024.albadrsales.com/test/erp/public/clients/search?term=%D8%B9%D9%85%D9%8A%D9%84").then((r) => r.json()).catch(() => null);
+      const res = await fetch(`${baseUrl}clients/search?term=%D8%B9%D9%85%D9%8A%D9%84`).then((r) => r.json()).catch(() => null);
       const list = Array.isArray(res) ? res : res?.clients || res?.results || [];
       if (list.length && sel) {
         const c = list[0];
@@ -242,7 +242,7 @@ async function createMaintenanceOrder(orderCase, index) {
       }
     }
     return false;
-  });
+  }, base);
 
   if (!(await page.locator("#phone").inputValue().catch(() => ""))) {
     await page.locator("#phone").fill("01000000000");
