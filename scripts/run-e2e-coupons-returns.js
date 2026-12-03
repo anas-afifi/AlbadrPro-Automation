@@ -7,13 +7,15 @@ import { CouponsPage, SalesInvoicePage, SalesReturnPage } from "../pages/index.j
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const recordScript = path.join(directory, "scripts", "record-result.js");
 
-function recordCase({ id, title, type = "testcase", status, startedAt, duration, steps, assertions = [], message, openDashboard = false }) {
+function recordCase({ id, title, suite = "coupons-returns", type = "testcase", status, startedAt, duration, steps, assertions = [], message, openDashboard = false }) {
   const args = [
     recordScript,
     "--id",
     id,
     "--title",
     title,
+    "--suite",
+    suite,
     "--type",
     type,
     "--status",
@@ -36,7 +38,7 @@ function recordCase({ id, title, type = "testcase", status, startedAt, duration,
   execFileSync(process.execPath, args, { stdio: "inherit" });
 }
 
-export async function runE2ECouponsReturns({ closeOnFinish = true } = {}) {
+export async function runE2ECouponsReturns({ closeOnFinish = true, openDashboard = true, suite = "coupons-returns" } = {}) {
   const { page } = await getLoggedInSession({ slowMo: 250 });
 
   const couponsPage = new CouponsPage(page);
@@ -78,7 +80,7 @@ export async function runE2ECouponsReturns({ closeOnFinish = true } = {}) {
     }
     const duration = Date.now() - t0;
     suiteSteps.push(`${id}: ${title} (${status})`);
-    recordCase({ id, title, type: "testcase", status, startedAt, duration, steps: stepsList, assertions, message, openDashboard: false });
+    recordCase({ id, title, suite, type: "testcase", status, startedAt, duration, steps: stepsList, assertions, message, openDashboard: false });
   }
 
   async function assertSavedReturn({ assertCheck, tcLabel, couponCode, expectedNet }) {
@@ -414,6 +416,7 @@ export async function runE2ECouponsReturns({ closeOnFinish = true } = {}) {
   recordCase({
     id: "e2e-coupons-returns-flow",
     title: "سيناريو E2E متكامل: مرتجعات فواتير كوبونات الخصم (TC_016 - TC_021)",
+    suite,
     type: "e2e",
     status: suiteStatus,
     startedAt: suiteStartedAt,
@@ -421,7 +424,7 @@ export async function runE2ECouponsReturns({ closeOnFinish = true } = {}) {
     steps: suiteSteps,
     assertions: suiteReturnAssertions,
     message: suiteMessage,
-    openDashboard: true
+    openDashboard
   });
 
   if (failedCases > 0) {

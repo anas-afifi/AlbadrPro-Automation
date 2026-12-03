@@ -126,8 +126,8 @@
 <body>
   <header>
     <div>
-      <h1>AlbadrPro Test Results Dashboard</h1>
-      <div class="sub">E2E Scenarios & Detailed Test Cases</div>
+      <h1 id="dashboard-title">AlbadrPro Test Results Dashboard</h1>
+      <div class="sub" id="dashboard-subtitle">E2E Scenarios & Detailed Test Cases</div>
     </div>
     <div class="header-actions">
       <button id="clear-data" class="danger-btn">🗑️ حذف البيانات</button>
@@ -149,6 +149,14 @@
     <div class="toolbar">
       <h2 id="view-title">All Results (Separated by Type)</h2>
       <div class="toolbar-filters">
+        <select id="suite-filter">
+          <option value="all">كل الاختبارات (All Suites)</option>
+          <option value="maintenance">موديول الصيانة (Maintenance)</option>
+          <option value="coupons">كوبونات الخصم (Coupons)</option>
+          <option value="coupons-returns">مرتجعات الكوبونات (Coupons Returns)</option>
+          <option value="items-profit">تقرير أرباح الأصناف (Items Profit)</option>
+          <option value="general">اختبارات عامة (General)</option>
+        </select>
         <select id="env-filter">
           <option value="all">All environments</option>
           <option value="test">Test</option>
@@ -166,8 +174,47 @@
   </main>
 
   <script>
+    const SUITE_LABELS = {
+      all: "AlbadrPro Test Results Dashboard",
+      maintenance: "AlbadrPro — موديول الصيانة (Maintenance)",
+      coupons: "AlbadrPro — كوبونات الخصم (Coupons)",
+      "coupons-returns": "AlbadrPro — مرتجعات الكوبونات (Coupons Returns)",
+      "items-profit": "AlbadrPro — تقرير أرباح الأصناف (Items Profit)",
+      general: "AlbadrPro — اختبارات عامة (General)"
+    };
+    const SUITE_SUBTITLES = {
+      all: "E2E Scenarios & Detailed Test Cases",
+      maintenance: "نتائج اختبارات موديول الصيانة فقط",
+      coupons: "نتائج اختبارات كوبونات الخصم فقط",
+      "coupons-returns": "نتائج اختبارات مرتجعات الكوبونات فقط",
+      "items-profit": "نتائج اختبارات تقرير أرباح الأصناف فقط",
+      general: "نتائج الاختبارات العامة"
+    };
+
+    const resolveSuite = (result) => {
+      if (result?.suite) return String(result.suite).trim().toLowerCase();
+      const s = String(result?.id || "").toLowerCase();
+      if (s === "e2e-00-account-setup" || s.includes("maintenance")) return "maintenance";
+      if (s.includes("coupon-return") || s.includes("coupons-returns")) return "coupons-returns";
+      if (s.includes("coupon")) return "coupons";
+      if (s.includes("items-profit")) return "items-profit";
+      return "general";
+    };
+
     let results = [];
     let activeType = "all";
+    const initialSuite = (new URLSearchParams(window.location.search).get("suite") || "all").trim().toLowerCase();
+    const suiteSelect = document.getElementById("suite-filter");
+    if (Array.from(suiteSelect.options).some((opt) => opt.value === initialSuite)) {
+      suiteSelect.value = initialSuite;
+    } else if (initialSuite && initialSuite !== "all") {
+      const opt = document.createElement("option");
+      opt.value = initialSuite;
+      opt.textContent = initialSuite;
+      suiteSelect.appendChild(opt);
+      suiteSelect.value = initialSuite;
+    }
+
     const statusClass = (status) => ["passed", "failed", "running"].includes(status) ? status : "failed";
     const resolveType = (result) => {
       const t = String(result?.type || "").toLowerCase();
@@ -227,7 +274,16 @@
     function render() {
       const filter = document.getElementById("filter").value;
       const envFilter = document.getElementById("env-filter").value;
-      const envScoped = results.filter((r) => envFilter === "all" || String(r.env || "test").toLowerCase() === envFilter);
+      const suiteFilter = document.getElementById("suite-filter").value;
+
+      const headerTitle = SUITE_LABELS[suiteFilter] || `AlbadrPro — ${suiteFilter}`;
+      const headerSub = SUITE_SUBTITLES[suiteFilter] || `نتائج اختبارات ${suiteFilter} فقط`;
+      document.getElementById("dashboard-title").textContent = headerTitle;
+      document.getElementById("dashboard-subtitle").textContent = headerSub;
+      document.title = headerTitle;
+
+      const suiteScoped = results.filter((r) => suiteFilter === "all" || resolveSuite(r) === suiteFilter);
+      const envScoped = suiteScoped.filter((r) => envFilter === "all" || String(r.env || "test").toLowerCase() === envFilter);
       const e2eAll = envScoped.filter((r) => resolveType(r) === "e2e");
       const tcAll = envScoped.filter((r) => resolveType(r) === "testcase");
 
@@ -285,15 +341,26 @@
       });
     });
 
+    document.getElementById("suite-filter").addEventListener("change", (e) => {
+      const val = e.target.value;
+      const nextUrl = val === "all" ? "/" : `/?suite=${encodeURIComponent(val)}`;
+      window.history.replaceState({}, "", nextUrl);
+      render();
+    });
     document.getElementById("filter").addEventListener("change", render);
     document.getElementById("env-filter").addEventListener("change", render);
     document.getElementById("refresh").addEventListener("click", loadResults);
     document.getElementById("clear-data").addEventListener("click", async () => {
-      if (!confirm("هل تريد حذف جميع نتائج الاختبارات والصور من لوحة التحكم؟")) return;
+      const suiteFilter = document.getElementById("suite-filter").value;
+      const confirmMsg = suiteFilter === "all"
+        ? "هل تريد حذف جميع نتائج الاختبارات والصور من لوحة التحكم؟"
+        : `هل تريد حذف نتائج (${SUITE_LABELS[suiteFilter] || suiteFilter}) فقط من لوحة التحكم؟`;
+      if (!confirm(confirmMsg)) return;
       try {
-        const res = await fetch("/api/clear", { method: "POST" });
+        const clearUrl = suiteFilter === "all" ? "/api/clear" : `/api/clear?suite=${encodeURIComponent(suiteFilter)}`;
+        const res = await fetch(clearUrl, { method: "POST" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        lastSnapshot = "[]\n";
+        lastSnapshot = null;
         await loadResults();
       } catch (err) {
         alert("تعذر حذف البيانات: " + err.message);

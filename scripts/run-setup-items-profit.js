@@ -24,7 +24,7 @@ export const PROFIT_ITEMS = [
   { name: "عصير برتقال أرباح", categoryName: "مشروبات", qty: "100", buyPrice: "10", sellPrice: "15", vatOnSell: "0" }
 ];
 
-export async function runItemsProfitSetup({ closeOnFinish = true } = {}) {
+export async function runItemsProfitSetup({ closeOnFinish = true, openDashboard = false } = {}) {
   const { page } = await getLoggedInSession({ slowMo: 300 });
 
   const catalogPage = new CatalogSetupPage(page);
@@ -102,31 +102,32 @@ export async function runItemsProfitSetup({ closeOnFinish = true } = {}) {
     ? `Failed at ${tracker.failReason}`
     : "تم تجهيز الحساب لاختبارات تقرير أرباح أصناف خلال فترة (#28259): الوحدة، التصنيفات، ضريبة 15%، والأصناف الـ 7.";
 
-  execFileSync(
-    process.execPath,
-    [
-      recordScript,
-      "--id",
-      "setup-items-profit-account",
-      "--title",
-      "تجهيز الحساب لاختبارات تقرير أرباح أصناف خلال فترة (تصنيفات + ضريبة 15% + 7 أصناف اختبار)",
-      "--type",
-      "testcase",
-      "--status",
-      status,
-      "--started",
-      tracker.startedAt,
-      "--duration",
-      String(duration),
-      "--steps",
-      tracker.stepLabels.join("|"),
-      "--message",
-      message,
-      "--no-open",
-      "true"
-    ],
-    { stdio: "inherit" }
-  );
+  const recordArgs = [
+    recordScript,
+    "--id",
+    "setup-items-profit-account",
+    "--title",
+    "تجهيز الحساب لاختبارات تقرير أرباح أصناف خلال فترة (تصنيفات + ضريبة 15% + 7 أصناف اختبار)",
+    "--suite",
+    "items-profit",
+    "--type",
+    "testcase",
+    "--status",
+    status,
+    "--started",
+    tracker.startedAt,
+    "--duration",
+    String(duration),
+    "--steps",
+    tracker.stepLabels.join("|"),
+    "--message",
+    message
+  ];
+  if (!openDashboard) {
+    recordArgs.push("--no-open", "true");
+  }
+
+  execFileSync(process.execPath, recordArgs, { stdio: "inherit" });
 
   if (tracker.aborted) {
     if (closeOnFinish) process.exit(1);
@@ -135,5 +136,5 @@ export async function runItemsProfitSetup({ closeOnFinish = true } = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await runItemsProfitSetup({ closeOnFinish: true });
+  await runItemsProfitSetup({ closeOnFinish: true, openDashboard: true });
 }

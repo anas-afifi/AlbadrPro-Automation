@@ -32,13 +32,15 @@ function approxEq(actual, expected, tolerance = 0.05) {
   return Math.abs(Number(actual) - Number(expected)) <= tolerance;
 }
 
-function recordCase({ id, title, type = "testcase", status, startedAt, duration, steps, assertions = [], message, openDashboard = false }) {
+function recordCase({ id, title, suite = "items-profit", type = "testcase", status, startedAt, duration, steps, assertions = [], message, openDashboard = false }) {
   const args = [
     recordScript,
     "--id",
     id,
     "--title",
     title,
+    "--suite",
+    suite,
     "--type",
     type,
     "--status",
@@ -61,7 +63,7 @@ function recordCase({ id, title, type = "testcase", status, startedAt, duration,
   execFileSync(process.execPath, args, { stdio: "inherit" });
 }
 
-export async function runE2EItemsProfit({ closeOnFinish = true } = {}) {
+export async function runE2EItemsProfit({ closeOnFinish = true, openDashboard = true } = {}) {
   const { page } = await getLoggedInSession({ slowMo: 250 });
 
   const suiteStartedAt = new Date().toISOString();
@@ -620,7 +622,7 @@ export async function runE2EItemsProfit({ closeOnFinish = true } = {}) {
     steps: suiteSteps,
     assertions: suiteSummaryAssertions,
     message: suiteMessage,
-    openDashboard: true
+    openDashboard
   });
 
   if (closeOnFinish && process.env.KEEP_BROWSER_OPEN !== "true") {

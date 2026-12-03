@@ -6,7 +6,7 @@ import { base, getLoggedInSession, closeSharedSession } from "./auth-session.js"
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const recordScript = path.join(directory, "scripts", "record-result.js");
 
-export async function runE2EMaintenance({ closeOnFinish = true } = {}) {
+export async function runE2EMaintenance({ closeOnFinish = true, openDashboard = true } = {}) {
 const { page } = await getLoggedInSession({ slowMo: 450 });
 
 const tracker = {
@@ -626,31 +626,34 @@ const message = tracker.aborted
   ? `Failed at ${tracker.failReason}`
   : `تم تنفيذ سيناريو E2E بنجاح: تهيئة حالات الطلب ومكونات الفحص وحالاتها، وإنشاء 3 طلبات صيانة وإصدار فواتيرها بـ (صنف شامل الضريبة: ${ORDER_CASES[0].serial}، صنف غير شامل الضريبة: ${ORDER_CASES[1].serial}، صنف معفي: ${ORDER_CASES[2].serial}).`;
 
-execFileSync(
-  process.execPath,
-  [
-    recordScript,
-    "--id",
-    "e2e-maintenance-full-flow",
-    "--title",
-    "سيناريو E2E متكامل: حالات الطلب والفحص + 3 طلبات صيانة (شامل / غير شامل / معفي) وإصدار فواتيرها",
-    "--type",
-    "e2e",
-    "--status",
-    status,
-    "--started",
-    tracker.startedAt,
-    "--duration",
-    String(duration),
-    "--steps",
-    tracker.stepLabels.join("|"),
-    "--screenshots",
-    tracker.screenshots.join("|"),
-    "--message",
-    message
-  ],
-  { stdio: "inherit" }
-);
+const recordArgs = [
+  recordScript,
+  "--id",
+  "e2e-maintenance-full-flow",
+  "--title",
+  "سيناريو E2E متكامل: حالات الطلب والفحص + 3 طلبات صيانة (شامل / غير شامل / معفي) وإصدار فواتيرها",
+  "--suite",
+  "maintenance",
+  "--type",
+  "e2e",
+  "--status",
+  status,
+  "--started",
+  tracker.startedAt,
+  "--duration",
+  String(duration),
+  "--steps",
+  tracker.stepLabels.join("|"),
+  "--screenshots",
+  tracker.screenshots.join("|"),
+  "--message",
+  message
+];
+if (!openDashboard) {
+  recordArgs.push("--no-open", "true");
+}
+
+execFileSync(process.execPath, recordArgs, { stdio: "inherit" });
 
 if (tracker.aborted) {
   if (closeOnFinish) process.exit(1);

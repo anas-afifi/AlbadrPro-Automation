@@ -27,7 +27,7 @@ const COUPON_ITEMS = [
   { name: "صنف مرتجع ب 200", qty: "100", buyPrice: "100", sellPrice: "200", vatOnSell: "0" }
 ];
 
-export async function runCouponsSetup({ closeOnFinish = true } = {}) {
+export async function runCouponsSetup({ closeOnFinish = true, openDashboard = false, suite = "coupons" } = {}) {
   const { page } = await getLoggedInSession({ slowMo: 350 });
 
   const settingsPage = new SettingsPage(page);
@@ -114,29 +114,32 @@ export async function runCouponsSetup({ closeOnFinish = true } = {}) {
     ? `Failed at ${tracker.failReason}`
     : "تم تجهيز الحساب لاختبارات كوبونات الخصم (POM): تفعيل الإعدادات، وإضافة الوحدة والمورد وضريبة 15% والأصناف الـ 6 والعميل أحمد.";
 
-  execFileSync(
-    process.execPath,
-    [
-      recordScript,
-      "--id",
-      "setup-coupons-account",
-      "--title",
-      "تجهيز الحساب لاختبارات كوبونات الخصم (الإعدادات + الوحدة والمورد + ضريبة 15% + 6 أصناف + العميل أحمد)",
-      "--type",
-      "testcase",
-      "--status",
-      status,
-      "--started",
-      tracker.startedAt,
-      "--duration",
-      String(duration),
-      "--steps",
-      tracker.stepLabels.join("|"),
-      "--message",
-      message
-    ],
-    { stdio: "inherit" }
-  );
+  const recordArgs = [
+    recordScript,
+    "--id",
+    "setup-coupons-account",
+    "--title",
+    "تجهيز الحساب لاختبارات كوبونات الخصم (الإعدادات + الوحدة والمورد + ضريبة 15% + 6 أصناف + العميل أحمد)",
+    "--suite",
+    suite,
+    "--type",
+    "testcase",
+    "--status",
+    status,
+    "--started",
+    tracker.startedAt,
+    "--duration",
+    String(duration),
+    "--steps",
+    tracker.stepLabels.join("|"),
+    "--message",
+    message
+  ];
+  if (!openDashboard) {
+    recordArgs.push("--no-open", "true");
+  }
+
+  execFileSync(process.execPath, recordArgs, { stdio: "inherit" });
 
   if (tracker.aborted) {
     if (closeOnFinish) process.exit(1);
@@ -145,5 +148,5 @@ export async function runCouponsSetup({ closeOnFinish = true } = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await runCouponsSetup({ closeOnFinish: true });
+  await runCouponsSetup({ closeOnFinish: true, openDashboard: true, suite: "coupons" });
 }

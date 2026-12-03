@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureAndOpenDashboard } from "./open-dashboard.js";
+import { ensureAndOpenDashboard, inferSuiteFromId } from "./open-dashboard.js";
 import { ENV_NAME } from "../config/environments.js";
 
 // Usage:
@@ -76,6 +76,7 @@ if (args.assertions) {
 const entry = {
   id: args.id,
   title: args.title,
+  suite: String(args.suite || inferSuiteFromId(args.id)).trim().toLowerCase(),
   env: String(args.env || ENV_NAME || "test").trim().toLowerCase(),
   type: resolveType(args.type, args.id),
   status: args.status,
@@ -88,14 +89,17 @@ const entry = {
 };
 
 const index = results.findIndex(
-  (result) => result.id === entry.id && String(result.env || "test").toLowerCase() === entry.env
+  (result) =>
+    result.id === entry.id &&
+    String(result.env || "test").toLowerCase() === entry.env &&
+    String(result.suite || inferSuiteFromId(result.id)).toLowerCase() === entry.suite
 );
 if (index >= 0) results[index] = entry;
 else results.push(entry);
 
 await writeFile(resultsPath, JSON.stringify(results, null, 2) + "\n", "utf8");
-console.log(`${index >= 0 ? "Updated" : "Added"} "${entry.id}" [${entry.env}] (${entry.status}) in results.json`);
+console.log(`${index >= 0 ? "Updated" : "Added"} "${entry.id}" [${entry.suite}/${entry.env}] (${entry.status}) in results.json`);
 
 if (args["no-open"] !== "true") {
-  await ensureAndOpenDashboard();
+  await ensureAndOpenDashboard({ suite: entry.suite });
 }

@@ -6,7 +6,7 @@ import { base, getLoggedInSession, closeSharedSession } from "./auth-session.js"
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const recordScript = path.join(directory, "scripts", "record-result.js");
 
-export async function runAccountSetup({ closeOnFinish = true } = {}) {
+export async function runAccountSetup({ closeOnFinish = true, openDashboard = false } = {}) {
 const { page } = await getLoggedInSession({ slowMo: 400 });
 
 const tracker = {
@@ -326,33 +326,34 @@ const message = tracker.aborted
   ? `Failed at ${tracker.failReason}`
   : "تم تجهيز الحساب بنجاح: إضافة وتفعيل ضريبة 15%، إضافة الـ 3 أصناف (معفي، شامل، غير شامل)، إضافة الموظف (انس) مع الظهور في الصيانة، وإضافة التصنيف (سامسونج / a17).";
 
-execFileSync(
-  process.execPath,
-  [
-    recordScript,
-    "--id",
-    "e2e-00-account-setup",
-    "--title",
-    "تجهيز الحساب: القيمة المضافة 15% + 3 أصناف + الموظف (انس) + التصنيفات (سامسونج / a17)",
-    "--type",
-    "e2e",
-    "--status",
-    status,
-    "--started",
-    tracker.startedAt,
-    "--duration",
-    String(duration),
-    "--steps",
-    tracker.stepLabels.join("|"),
-    "--screenshots",
-    tracker.screenshots.join("|"),
-    "--message",
-    message,
-    "--no-open",
-    "true"
-  ],
-  { stdio: "inherit" }
-);
+const recordArgs = [
+  recordScript,
+  "--id",
+  "e2e-00-account-setup",
+  "--title",
+  "تجهيز الحساب: القيمة المضافة 15% + 3 أصناف + الموظف (انس) + التصنيفات (سامسونج / a17)",
+  "--suite",
+  "maintenance",
+  "--type",
+  "e2e",
+  "--status",
+  status,
+  "--started",
+  tracker.startedAt,
+  "--duration",
+  String(duration),
+  "--steps",
+  tracker.stepLabels.join("|"),
+  "--screenshots",
+  tracker.screenshots.join("|"),
+  "--message",
+  message
+];
+if (!openDashboard) {
+  recordArgs.push("--no-open", "true");
+}
+
+execFileSync(process.execPath, recordArgs, { stdio: "inherit" });
 
 if (tracker.aborted) {
   if (closeOnFinish) process.exit(1);
@@ -361,5 +362,5 @@ if (tracker.aborted) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await runAccountSetup({ closeOnFinish: true });
+  await runAccountSetup({ closeOnFinish: true, openDashboard: true });
 }
