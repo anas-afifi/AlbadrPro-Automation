@@ -276,8 +276,11 @@
       const envFilter = document.getElementById("env-filter").value;
       const suiteFilter = document.getElementById("suite-filter").value;
 
-      const headerTitle = SUITE_LABELS[suiteFilter] || `AlbadrPro — ${suiteFilter}`;
-      const headerSub = SUITE_SUBTITLES[suiteFilter] || `نتائج اختبارات ${suiteFilter} فقط`;
+      const uniqueSuites = [...new Set(results.map((r) => resolveSuite(r)))];
+      const effectiveSuite = suiteFilter !== "all" ? suiteFilter : (uniqueSuites.length === 1 ? uniqueSuites[0] : "all");
+
+      const headerTitle = SUITE_LABELS[effectiveSuite] || `AlbadrPro — ${effectiveSuite}`;
+      const headerSub = SUITE_SUBTITLES[effectiveSuite] || `نتائج اختبارات ${effectiveSuite} فقط`;
       document.getElementById("dashboard-title").textContent = headerTitle;
       document.getElementById("dashboard-subtitle").textContent = headerSub;
       document.title = headerTitle;

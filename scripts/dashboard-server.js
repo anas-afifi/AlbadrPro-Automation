@@ -41,6 +41,19 @@ const server = http.createServer(async (request, response) => {
     const parsedUrl = new URL(request.url || "/", `http://${request.headers.host}`);
     const pathname = parsedUrl.pathname;
 
+    if (request.method === "GET" && pathname === "/api/info") {
+      response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ ok: true, projectDir: directory }));
+      return;
+    }
+
+    if (request.method === "POST" && pathname === "/api/shutdown") {
+      response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ ok: true }));
+      setTimeout(() => process.exit(0), 50);
+      return;
+    }
+
     if (request.method === "POST" && pathname === "/api/clear") {
       const suite = parsedUrl.searchParams.get("suite") || "all";
       const summary = await clearDashboardData(suite);
@@ -72,7 +85,10 @@ const server = http.createServer(async (request, response) => {
     }
 
     const content = await readFile(filePath);
-    response.writeHead(200, { "Content-Type": contentType });
+    response.writeHead(200, {
+      "Content-Type": contentType,
+      "Cache-Control": "no-store, no-cache, must-revalidate"
+    });
     response.end(content);
   } catch (error) {
     response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
