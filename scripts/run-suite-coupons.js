@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { closeSharedSession, getLoggedInSession } from "./auth-session.js";
 import { runCouponsSetup } from "./run-setup-coupons.js";
 import { runE2ECoupons } from "./run-e2e-coupons.js";
+import { runE2ECouponsReturns } from "./run-e2e-coupons-returns.js";
 
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -18,6 +19,7 @@ let hasError = false;
 try {
   await runCouponsSetup({ closeOnFinish: false });
   await runE2ECoupons({ closeOnFinish: false });
+  await runE2ECouponsReturns({ closeOnFinish: false });
 } catch (err) {
   hasError = true;
   console.error("✖ توقف التنفيذ:", err?.message || err);

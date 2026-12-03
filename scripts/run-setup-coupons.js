@@ -18,7 +18,13 @@ const COUPON_ITEMS = [
   { name: "صنف كوبون 100", qty: "100", buyPrice: "50", sellPrice: "100", vatOnSell: "0" },
   { name: "صنف كوبون 150", qty: "100", buyPrice: "75", sellPrice: "150", vatOnSell: "0" },
   { name: "صنف كوبون غير شامل 15% (100)", qty: "100", buyPrice: "50", sellPrice: "100", vatOnSell: "1" },
-  { name: "صنف كوبون شامل 15% (115)", qty: "100", buyPrice: "50", sellPrice: "115", vatOnSell: "2" }
+  { name: "صنف كوبون شامل 15% (115)", qty: "100", buyPrice: "50", sellPrice: "115", vatOnSell: "2" },
+  // أصناف اختبارات مرتجعات الكوبونات (TC_016 - TC_021)
+  { name: "صنف مرتجع 600", qty: "100", buyPrice: "300", sellPrice: "600", vatOnSell: "0" },
+  { name: "صنف مرتجع 400", qty: "100", buyPrice: "200", sellPrice: "400", vatOnSell: "0" },
+  { name: "صنف مرتجع 300", qty: "100", buyPrice: "150", sellPrice: "300", vatOnSell: "0" },
+  { name: "صنف مرتجع أ 200", qty: "100", buyPrice: "100", sellPrice: "200", vatOnSell: "0" },
+  { name: "صنف مرتجع ب 200", qty: "100", buyPrice: "100", sellPrice: "200", vatOnSell: "0" }
 ];
 
 export async function runCouponsSetup({ closeOnFinish = true } = {}) {

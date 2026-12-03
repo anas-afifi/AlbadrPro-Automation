@@ -13,11 +13,13 @@
     "suite:maintenance": "node scripts/run-suite.js e2e",
     "suite:e2e": "node scripts/run-suite.js e2e",
     "suite:coupons": "node scripts/run-suite-coupons.js",
+    "suite:coupons-returns": "node scripts/run-suite-coupons-returns.js",
     "suite:items-profit": "node scripts/run-suite-items-profit.js",
     "suite:all": "node scripts/run-suite-all.js",
     "e2e": "node scripts/run-e2e-maintenance.js",
     "e2e:maintenance": "node scripts/run-e2e-maintenance.js",
     "e2e:coupons": "node scripts/run-e2e-coupons.js",
+    "e2e:coupons-returns": "node scripts/run-e2e-coupons-returns.js",
     "e2e:items-profit": "node scripts/run-e2e-items-profit.js"
   },
   "dependencies": {

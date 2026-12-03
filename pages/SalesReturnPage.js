@@ -97,4 +97,131 @@ export class SalesReturnPage extends BasePage {
     }
     return { status: resp ? resp.status() : 200 };
   }
+
+  // ==========================================================================
+  // مرتجع من فاتورة مبيعات محفوظة (/invoices/return/sales/:id/create)
+  // ==========================================================================
+  async openReturnForLatestSalesInvoice() {
+    await this.goto("invoices/sales");
+    await this.page.waitForTimeout(500);
+    const info = await this.page.evaluate(() => {
+      const tr = document.querySelector("table tbody tr");
+      if (!tr) return null;
+      const tds = Array.from(tr.querySelectorAll("td")).map((td) => td.innerText.trim().replace(/\s+/g, " "));
+      const retLink = tr.querySelector('a[href*="/invoices/return/sales/"]');
+      return {
+        invoiceNo: tds[1] || "",
+        clientName: tds[2] || "",
+        savedNet: parseFloat((tds[7] || "0").replace(/[^0-9.-]/g, "")),
+        returnUrl: retLink ? retLink.href : ""
+      };
+    });
+    if (!info || !info.returnUrl) {
+      throw new Error("لم يتم العثور على زر «انشاء مرتجع» لأحدث فاتورة مبيعات في /invoices/sales");
+    }
+    await this.openReturnByUrl(info.returnUrl);
+    return info;
+  }
+
+  async openReturnByUrl(returnUrl) {
+    await this.goto(returnUrl);
+    await this.page.locator("input.quantity_to_be_returned").first().waitFor({ state: "visible", timeout: 15000 });
+    await this.page.waitForTimeout(400);
+  }
+
+  /**
+   * تحديد الكميات المراد إرجاعها في شاشة مرتجع الفاتورة:
+   * - إذا مررت `{ all: true }` يتم إرجاع كامل الكمية المتبقية لكل الأصناف.
+   * - أو تمرير `{ items: [{ name: "اسم الصنف", qty: 1 }, ...] }`.
+   */
+  async setReturnQuantities({ all = false, items = [] } = {}) {
+    const applied = await this.page.evaluate(
+      ({ returnAll, targetItems }) => {
+        const rows = Array.from(document.querySelectorAll("table tbody tr"));
+        const results = [];
+        for (const tr of rows) {
+          const tds = Array.from(tr.querySelectorAll("td"));
+          const itemName = (tds[1]?.innerText || "").trim();
+          const qtyInput = tr.querySelector("input.quantity_to_be_returned");
+          if (!qtyInput) continue;
+
+          const soldQty = parseFloat((tds[3]?.innerText || "0").replace(/[^0-9.]/g, "")) || 0;
+          const alreadyReturned = parseFloat((tds[5]?.innerText || "0").replace(/[^0-9.]/g, "")) || 0;
+          const remaining = Math.max(0, soldQty - alreadyReturned);
+
+          let desired = 0;
+          if (returnAll) {
+            desired = remaining;
+          } else {
+            const match = targetItems.find((t) => itemName.includes(t.name));
+            if (match) desired = match.qty === "all" ? remaining : Number(match.qty);
+          }
+
+          qtyInput.value = String(desired);
+          qtyInput.dispatchEvent(new Event("input", { bubbles: true }));
+          qtyInput.dispatchEvent(new Event("keyup", { bubbles: true }));
+          qtyInput.dispatchEvent(new Event("change", { bubbles: true }));
+          if (window.jQuery) {
+            window.jQuery(qtyInput).val(String(desired)).trigger("input").trigger("keyup").trigger("change");
+          }
+          results.push({ itemName, soldQty, alreadyReturned, remaining, desired });
+        }
+        return results;
+      },
+      { returnAll: all, targetItems: items }
+    );
+    await this.page.waitForTimeout(700);
+    return applied;
+  }
+
+  async readReturnFromInvoiceSummary() {
+    return this.page.evaluate(() => ({
+      couponDiscount: parseFloat(document.getElementById("coupon_discount")?.value || "0"),
+      remainingInvoiceNet: parseFloat(document.getElementById("remaining_invoice_net")?.value || "0"),
+      invoiceTotal: parseFloat(document.getElementById("invoice_total")?.value || "0"),
+      discount: parseFloat(document.getElementById("discount")?.value || "0"),
+      totalAddedTax: parseFloat(document.getElementById("total_added_tax")?.value || "0"),
+      invoiceNet: parseFloat(document.getElementById("invoice_net")?.value || "0")
+    }));
+  }
+
+  async saveReturnFromInvoice() {
+    await this.page.evaluate(() => {
+      window.open = () => null;
+    });
+    const submitBtn = this.page.locator("button.returned-record-btn, form button[type='submit']:has-text('حفظ')").first();
+    const respPromise = this.page
+      .waitForResponse(
+        (r) => /\/invoices\/(return|sale-returns)/i.test(new URL(r.url()).pathname) && r.request().method() === "POST",
+        { timeout: 20000 }
+      )
+      .catch(() => null);
+
+    await submitBtn.click();
+    const resp = await respPromise;
+    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+    await this.page.waitForTimeout(1000);
+
+    if (resp && resp.status() >= 400) {
+      throw new Error(`فشل حفظ المرتجع من الفاتورة (HTTP ${resp.status()})`);
+    }
+    return { status: resp ? resp.status() : 200, url: this.page.url() };
+  }
+
+  async getLatestSavedReturnInvoice() {
+    await this.goto("invoices/sale-returns");
+    await this.page.waitForTimeout(500);
+    return this.page.evaluate(() => {
+      const tr = document.querySelector("table tbody tr");
+      if (!tr) return null;
+      const tds = Array.from(tr.querySelectorAll("td")).map((td) => td.innerText.trim().replace(/\s+/g, " "));
+      return {
+        returnNo: tds[1] || "",
+        clientName: tds[2] || "",
+        date: tds[4] || "",
+        savedNetText: tds[7] || "",
+        savedNet: parseFloat((tds[7] || "0").replace(/[^0-9.-]/g, ""))
+      };
+    });
+  }
 }
