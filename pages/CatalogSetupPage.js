@@ -90,6 +90,14 @@ export class CatalogSetupPage extends BasePage {
         submitBtn.click()
       ]);
       await this.page.waitForTimeout(800);
+      if (this.page.url().includes("/clients/create")) {
+        const errText = await this.page
+          .locator(".invalid-feedback:visible, .alert-danger:visible, .text-danger:visible")
+          .allInnerTexts()
+          .then((a) => a.join(" | ").trim())
+          .catch(() => "");
+        throw new Error(`فشل حفظ العميل/المورد "${contact.name}": ${errText || "بقي في صفحة /clients/create"}`);
+      }
       created.push(contact.name);
     }
     return created;

@@ -18,8 +18,18 @@ await getLoggedInSession({ slowMo: 250 });
 let hasError = false;
 try {
   await runCouponsSetup({ closeOnFinish: false });
-  await runE2ECoupons({ closeOnFinish: false });
-  await runE2ECouponsReturns({ closeOnFinish: false });
+  try {
+    await runE2ECoupons({ closeOnFinish: false });
+  } catch (err) {
+    hasError = true;
+    console.error("✖ أخطاء في Coupons Suite:", err?.message || err);
+  }
+  try {
+    await runE2ECouponsReturns({ closeOnFinish: false });
+  } catch (err) {
+    hasError = true;
+    console.error("✖ أخطاء في Coupons Returns Suite:", err?.message || err);
+  }
 } catch (err) {
   hasError = true;
   console.error("✖ توقف التنفيذ:", err?.message || err);

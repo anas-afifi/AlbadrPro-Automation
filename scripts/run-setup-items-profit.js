@@ -10,8 +10,8 @@ const recordScript = path.join(directory, "scripts", "record-result.js");
 export const PROFIT_CATEGORIES = ["تصنيف أرباح عام", "مشروبات"];
 
 export const PROFIT_CONTACTS = [
-  { name: "مورد افتراضي", type: "2", phone: "0500000002" },
-  { name: "عميل أرباح", type: "1", phone: "0552223344" }
+  { name: "مورد افتراضي", type: "2", phone: "01000000002" },
+  { name: "عميل أرباح", type: "1", phone: "01022233344" }
 ];
 
 export const PROFIT_ITEMS = [

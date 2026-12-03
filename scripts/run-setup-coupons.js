@@ -8,8 +8,8 @@ const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const recordScript = path.join(directory, "scripts", "record-result.js");
 
 const COUPON_CONTACTS = [
-  { name: "مورد افتراضي", type: "2", phone: "0500000002" },
-  { name: "أحمد", type: "1", phone: "0551112233" }
+  { name: "مورد افتراضي", type: "2", phone: "01000000002" },
+  { name: "أحمد", type: "1", phone: "01011122233" }
 ];
 
 const COUPON_ITEMS = [
