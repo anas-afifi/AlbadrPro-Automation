@@ -57,16 +57,17 @@ export async function runE2ECouponsReturns({ closeOnFinish = true, openDashboard
     let status = "passed";
     let message = "تم تنفيذ الاختبار بنجاح";
     const assertions = [];
-    const assertCheck = (label, expected, actual, passed) => {
+    const assertCheck = (label, expected, actual, passed, throwOnFail = true) => {
       assertions.push({
         label: String(label),
         expected: String(expected),
         actual: String(actual),
         passed: Boolean(passed)
       });
-      if (!passed) {
+      if (!passed && throwOnFail) {
         throw new Error(`فشل التحقق (${label}): المتوقع [${expected}]، الفعلي [${actual}]`);
       }
+      return Boolean(passed);
     };
     try {
       const detail = await fn(assertCheck);
@@ -104,7 +105,7 @@ export async function runE2ECouponsReturns({ closeOnFinish = true, openDashboard
     return saved;
   }
 
-  console.log("\n=== [Coupons Returns Suite - POM] تشغيل اختبارات مرتجعات الكوبونات (TC_016 - TC_021) ===");
+  console.log("\n=== [Coupons Returns Suite - POM] تشغيل اختبارات مرتجعات الكوبونات وخصومات نقطة البيع (TC_016 - TC_027) ===");
 
   // تنظيف أي كوبونات قديمة مرتبطة بأصناف المرتجع لضمان عدم تعارض كوبون الصنف
   await couponsPage.cleanupTestCoupons(/صنف مرتجع/);
@@ -399,6 +400,377 @@ export async function runE2ECouponsReturns({ closeOnFinish = true, openDashboard
   );
 
   // ==========================================================================
+  // خصومات نقطة البيع (نسبة / مبلغ) + الكوبون (فاتورة / صنف) والمرتجعات (TC_022 - TC_027)
+  // ==========================================================================
+  async function verifyDualBatchDiscountReturn({
+    assertCheck,
+    tcLabel,
+    couponCode,
+    items,
+    invoiceDiscountValue,
+    invoiceDiscountIsPct,
+    expectedCouponDiscount,
+    expectedPosNet,
+    batch1Items,
+    batch1Label,
+    expectedBatch1Net,
+    batch2Items,
+    batch2Label,
+    expectedBatch2Net
+  }) {
+    const softErrors = [];
+
+    await salesPage.openCreate();
+    for (const it of items) {
+      await salesPage.addItem({ name: it.name, qty: it.qty || 1 });
+    }
+    await salesPage.applyInvoiceDiscount(invoiceDiscountValue, invoiceDiscountIsPct);
+    const app = await salesPage.applyCoupon(couponCode);
+
+    const posOk =
+      app.valid &&
+      Math.abs(app.couponDiscount - expectedCouponDiscount) <= 0.05 &&
+      Math.abs(app.invoiceNet - expectedPosNet) <= 0.05;
+    assertCheck(
+      "حسابات الفاتورة في نقطة البيع POS (خصم الفاتورة + الكوبون)",
+      `خصم الكوبون ${expectedCouponDiscount.toFixed(2)} | صافي ${expectedPosNet.toFixed(2)}`,
+      `خصم الكوبون ${app.couponDiscount.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+      posOk
+    );
+
+    await salesPage.saveInvoice();
+    const invInfo = await returnPage.openReturnForLatestSalesInvoice();
+    const savedNetOk = Math.abs(invInfo.savedNet - expectedPosNet) <= 0.05;
+    assertCheck(
+      `مطابقة صافي فاتورة البيع المحفوظة في /invoices/sales (#${invInfo.invoiceNo})`,
+      expectedPosNet.toFixed(2),
+      invInfo.savedNet.toFixed(2),
+      savedNetOk,
+      false
+    );
+    if (!savedNetOk) {
+      softErrors.push(`صافي الفاتورة المحفوظة في /invoices/sales هو ${invInfo.savedNet.toFixed(2)} بدلاً من ${expectedPosNet.toFixed(2)}`);
+    }
+
+    // الدفعة الأولى من المرتجع
+    await returnPage.setReturnQuantities({ items: batch1Items });
+    const ret1 = await returnPage.readReturnFromInvoiceSummary();
+    const b1Ok = Math.abs(ret1.invoiceNet - expectedBatch1Net) <= 0.05;
+    assertCheck(
+      `المرتجع الدفعة الأولى (${batch1Label})`,
+      expectedBatch1Net.toFixed(2),
+      `${ret1.invoiceNet.toFixed(2)} (خصم ${ret1.discount.toFixed(2)}%)`,
+      b1Ok,
+      false
+    );
+    if (!b1Ok) {
+      softErrors.push(`صافي مرتجع الدفعة الأولى (${batch1Label}) = ${ret1.invoiceNet.toFixed(2)} بدلاً من ${expectedBatch1Net.toFixed(2)}`);
+    }
+    await returnPage.saveReturnFromInvoice();
+    await assertSavedReturn({ assertCheck, tcLabel: `${tcLabel} (#1)`, couponCode, expectedNet: expectedBatch1Net });
+
+    // الدفعة الثانية (إرجاع باقي الأصناف في نفس الفاتورة)
+    await returnPage.openReturnByUrl(invInfo.returnUrl);
+    await returnPage.setReturnQuantities({ items: batch2Items });
+    const ret2 = await returnPage.readReturnFromInvoiceSummary();
+    const b2Ok = Math.abs(ret2.invoiceNet - expectedBatch2Net) <= 0.05;
+    assertCheck(
+      `المرتجع الدفعة الثانية (${batch2Label})`,
+      expectedBatch2Net.toFixed(2),
+      `${ret2.invoiceNet.toFixed(2)} (خصم ${ret2.discount.toFixed(2)}%)`,
+      b2Ok,
+      false
+    );
+    if (!b2Ok) {
+      softErrors.push(`صافي مرتجع الدفعة الثانية (${batch2Label}) = ${ret2.invoiceNet.toFixed(2)} بدلاً من ${expectedBatch2Net.toFixed(2)}`);
+    }
+    await returnPage.saveReturnFromInvoice();
+    await assertSavedReturn({ assertCheck, tcLabel: `${tcLabel} (#2)`, couponCode, expectedNet: expectedBatch2Net });
+
+    const sumRefunded = +(ret1.invoiceNet + ret2.invoiceNet).toFixed(2);
+    const sumOk = Math.abs(sumRefunded - expectedPosNet) <= 0.05;
+    assertCheck(
+      `مجموع المرتجعين = صافي الفاتورة المدفوع (${expectedBatch1Net} + ${expectedBatch2Net} = ${expectedPosNet})`,
+      expectedPosNet.toFixed(2),
+      sumRefunded.toFixed(2),
+      sumOk,
+      false
+    );
+    if (!sumOk) {
+      softErrors.push(`مجموع المرتجعين (${sumRefunded.toFixed(2)}) لا يطابق الصافي (${expectedPosNet.toFixed(2)})`);
+    }
+
+    if (softErrors.length > 0) {
+      throw new Error(softErrors.join(" | "));
+    }
+    return `تطابقت الحسابات والمرتجعات على دفعتين (${ret1.invoiceNet.toFixed(2)} + ${ret2.invoiceNet.toFixed(2)} = ${sumRefunded.toFixed(2)}) بنجاح (كوبون ${couponCode})`;
+  }
+
+  // TC_022: خصم فاتورة نسبة (10%) + كوبون فاتورة نسبة (10%) + مرتجع جزئي وكلي
+  await runTC(
+    "coupon-return-tc-022",
+    "TC_022 (خصم POS + كوبون + مرتجع): خصم فاتورة نسبة 10% + كوبون فاتورة نسبة 10% (صافي 810 -> مرتجع 486 + 324)",
+    [
+      "إنشاء كوبون فاتورة نسبة 10%",
+      "إنشاء فاتورة بـ «صنف مرتجع 600» + «صنف مرتجع 400» (1000) وتطبيق خصم فاتورة 10% ثم كوبون 10% (صافي 810)",
+      "التحقق من حفظ الفاتورة في /invoices/sales بصافي 810.00",
+      "عمل مرتجع على دفعتين: صنف 600 (486.00) ثم صنف 400 (324.00) والتحقق من تطابق المجموع (810.00)"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: true,
+        value: "10",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_022: ${cpn.errorText}`);
+
+      return verifyDualBatchDiscountReturn({
+        assertCheck,
+        tcLabel: "TC_022",
+        couponCode: cpn.code,
+        items: [
+          { name: "صنف مرتجع 600", qty: 1 },
+          { name: "صنف مرتجع 400", qty: 1 }
+        ],
+        invoiceDiscountValue: 10,
+        invoiceDiscountIsPct: true,
+        expectedCouponDiscount: 90,
+        expectedPosNet: 810,
+        batch1Items: [{ name: "صنف مرتجع 600", qty: 1 }],
+        batch1Label: "صنف 600 - خصم مركب 19%",
+        expectedBatch1Net: 486,
+        batch2Items: [{ name: "صنف مرتجع 400", qty: 1 }],
+        batch2Label: "صنف 400 - خصم مركب 19%",
+        expectedBatch2Net: 324
+      });
+    }
+  );
+
+  // TC_023: خصم فاتورة مبلغ (100) + كوبون فاتورة مبلغ (50) + مرتجع جزئي وكلي
+  await runTC(
+    "coupon-return-tc-023",
+    "TC_023 (خصم POS + كوبون + مرتجع): خصم فاتورة مبلغ 100 + كوبون فاتورة مبلغ 50 (صافي 850 -> مرتجع 510 + 340)",
+    [
+      "إنشاء كوبون فاتورة مبلغ ثابت 50",
+      "إنشاء فاتورة بـ «صنف مرتجع 600» + «صنف مرتجع 400» (1000) وتطبيق خصم فاتورة مبلغ 100 ثم كوبون مبلغ 50 (صافي 850)",
+      "التحقق من حفظ الفاتورة في /invoices/sales بصافي 850.00",
+      "عمل مرتجع على دفعتين: صنف 600 (510.00) ثم صنف 400 (340.00) والتحقق من تطابق المجموع (850.00)"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: false,
+        value: "50",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_023: ${cpn.errorText}`);
+
+      return verifyDualBatchDiscountReturn({
+        assertCheck,
+        tcLabel: "TC_023",
+        couponCode: cpn.code,
+        items: [
+          { name: "صنف مرتجع 600", qty: 1 },
+          { name: "صنف مرتجع 400", qty: 1 }
+        ],
+        invoiceDiscountValue: 100,
+        invoiceDiscountIsPct: false,
+        expectedCouponDiscount: 50,
+        expectedPosNet: 850,
+        batch1Items: [{ name: "صنف مرتجع 600", qty: 1 }],
+        batch1Label: "صنف 600 - خصم إجمالي 15%",
+        expectedBatch1Net: 510,
+        batch2Items: [{ name: "صنف مرتجع 400", qty: 1 }],
+        batch2Label: "صنف 400 - خصم إجمالي 15%",
+        expectedBatch2Net: 340
+      });
+    }
+  );
+
+  // TC_024: خصم فاتورة مبلغ (100) + كوبون فاتورة نسبة (10%) + مرتجع جزئي وكلي
+  await runTC(
+    "coupon-return-tc-024",
+    "TC_024 (خصم POS + كوبون + مرتجع): خصم فاتورة مبلغ 100 + كوبون فاتورة نسبة 10% (صافي 810 -> مرتجع 486 + 324)",
+    [
+      "إنشاء كوبون فاتورة نسبة 10%",
+      "إنشاء فاتورة بـ «صنف مرتجع 600» + «صنف مرتجع 400» (1000) وتطبيق خصم فاتورة مبلغ 100 ثم كوبون نسبة 10% (صافي 810)",
+      "التحقق من حفظ الفاتورة في /invoices/sales بصافي 810.00",
+      "عمل مرتجع على دفعتين: صنف 600 (486.00) ثم صنف 400 (324.00) والتحقق من تطابق المجموع (810.00)"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: true,
+        value: "10",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_024: ${cpn.errorText}`);
+
+      return verifyDualBatchDiscountReturn({
+        assertCheck,
+        tcLabel: "TC_024",
+        couponCode: cpn.code,
+        items: [
+          { name: "صنف مرتجع 600", qty: 1 },
+          { name: "صنف مرتجع 400", qty: 1 }
+        ],
+        invoiceDiscountValue: 100,
+        invoiceDiscountIsPct: false,
+        expectedCouponDiscount: 90,
+        expectedPosNet: 810,
+        batch1Items: [{ name: "صنف مرتجع 600", qty: 1 }],
+        batch1Label: "صنف 600 - خصم مركب 19%",
+        expectedBatch1Net: 486,
+        batch2Items: [{ name: "صنف مرتجع 400", qty: 1 }],
+        batch2Label: "صنف 400 - خصم مركب 19%",
+        expectedBatch2Net: 324
+      });
+    }
+  );
+
+  // TC_025: خصم فاتورة نسبة (10%) + كوبون فاتورة مبلغ (50) + مرتجع جزئي وكلي
+  await runTC(
+    "coupon-return-tc-025",
+    "TC_025 (خصم POS + كوبون + مرتجع): خصم فاتورة نسبة 10% + كوبون فاتورة مبلغ 50 (صافي 850 -> مرتجع 510 + 340)",
+    [
+      "إنشاء كوبون فاتورة مبلغ ثابت 50",
+      "إنشاء فاتورة بـ «صنف مرتجع 600» + «صنف مرتجع 400» (1000) وتطبيق خصم فاتورة نسبة 10% ثم كوبون مبلغ 50 (صافي 850)",
+      "التحقق من حفظ الفاتورة في /invoices/sales بصافي 850.00",
+      "عمل مرتجع على دفعتين: صنف 600 (510.00) ثم صنف 400 (340.00) والتحقق من تطابق المجموع (850.00)"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: false,
+        value: "50",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_025: ${cpn.errorText}`);
+
+      return verifyDualBatchDiscountReturn({
+        assertCheck,
+        tcLabel: "TC_025",
+        couponCode: cpn.code,
+        items: [
+          { name: "صنف مرتجع 600", qty: 1 },
+          { name: "صنف مرتجع 400", qty: 1 }
+        ],
+        invoiceDiscountValue: 10,
+        invoiceDiscountIsPct: true,
+        expectedCouponDiscount: 50,
+        expectedPosNet: 850,
+        batch1Items: [{ name: "صنف مرتجع 600", qty: 1 }],
+        batch1Label: "صنف 600 - خصم إجمالي 15%",
+        expectedBatch1Net: 510,
+        batch2Items: [{ name: "صنف مرتجع 400", qty: 1 }],
+        batch2Label: "صنف 400 - خصم إجمالي 15%",
+        expectedBatch2Net: 340
+      });
+    }
+  );
+
+  // TC_026: خصم فاتورة نسبة (10%) + كوبون صنف (مبلغ 50 على صنف مرتجع أ 200) + مرتجع غير المشمول ثم المشمول
+  await runTC(
+    "coupon-return-tc-026",
+    "TC_026 (خصم POS + كوبون صنف + مرتجع): خصم فاتورة نسبة 10% + كوبون صنف 50 (غير مشمول 300 -> 270 | مشمول 200 -> 130)",
+    [
+      "تنظيف وإنشاء كوبون صنف مبلغ 50 على «صنف مرتجع أ 200»",
+      "إنشاء فاتورة بـ «صنف مرتجع أ 200» + «صنف مرتجع 300» (500) وتطبيق خصم فاتورة 10% ثم كوبون الصنف 50 (صافي 400)",
+      "التحقق من حفظ الفاتورة في /invoices/sales بصافي 400.00",
+      "الدفعة 1: مرتجع «صنف مرتجع 300» (يشمله خصم الفاتورة 10% فقط بدون كوبون -> 270.00)",
+      "الدفعة 2: مرتجع «صنف مرتجع أ 200» (يشمله خصم الفاتورة 10% + كوبون الصنف 50 -> 130.00) وتطابق المجموع 400.00"
+    ],
+    async (assertCheck) => {
+      await couponsPage.cleanupTestCoupons(/صنف مرتجع أ 200/);
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "item",
+        itemName: "صنف مرتجع أ 200",
+        isPercentage: false,
+        value: "50",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: null
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون الصنف TC_026: ${cpn.errorText}`);
+
+      return verifyDualBatchDiscountReturn({
+        assertCheck,
+        tcLabel: "TC_026",
+        couponCode: cpn.code,
+        items: [
+          { name: "صنف مرتجع أ 200", qty: 1 },
+          { name: "صنف مرتجع 300", qty: 1 }
+        ],
+        invoiceDiscountValue: 10,
+        invoiceDiscountIsPct: true,
+        expectedCouponDiscount: 50,
+        expectedPosNet: 400,
+        batch1Items: [{ name: "صنف مرتجع 300", qty: 1 }],
+        batch1Label: "صنف 300 غير مشمول بالكوبون (خصم الفاتورة 10% فقط)",
+        expectedBatch1Net: 270,
+        batch2Items: [{ name: "صنف مرتجع أ 200", qty: 1 }],
+        batch2Label: "صنف أ 200 المشمول بالكوبون (10% فاتورة + 50 كوبون)",
+        expectedBatch2Net: 130
+      });
+    }
+  );
+
+  // TC_027: خصم فاتورة مبلغ (50) + كوبون صنف (مبلغ 50 على صنف مرتجع أ 200) + مرتجع غير المشمول ثم المشمول
+  await runTC(
+    "coupon-return-tc-027",
+    "TC_027 (خصم POS + كوبون صنف + مرتجع): خصم فاتورة مبلغ 50 + كوبون صنف 50 (غير مشمول 300 -> 270 | مشمول 200 -> 130)",
+    [
+      "تنظيف وإنشاء كوبون صنف مبلغ 50 على «صنف مرتجع أ 200»",
+      "إنشاء فاتورة بـ «صنف مرتجع أ 200» + «صنف مرتجع 300» (500) وتطبيق خصم فاتورة مبلغ 50 ثم كوبون الصنف 50 (صافي 400)",
+      "التحقق من حفظ الفاتورة في /invoices/sales بصافي 400.00",
+      "الدفعة 1: مرتجع «صنف مرتجع 300» (نصيبه من خصم الفاتورة 30 فقط بدون كوبون -> 270.00)",
+      "الدفعة 2: مرتجع «صنف مرتجع أ 200» (نصيبه من خصم الفاتورة 20 + كوبون الصنف 50 -> 130.00) وتطابق المجموع 400.00"
+    ],
+    async (assertCheck) => {
+      await couponsPage.cleanupTestCoupons(/صنف مرتجع أ 200/);
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "item",
+        itemName: "صنف مرتجع أ 200",
+        isPercentage: false,
+        value: "50",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: null
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون الصنف TC_027: ${cpn.errorText}`);
+
+      return verifyDualBatchDiscountReturn({
+        assertCheck,
+        tcLabel: "TC_027",
+        couponCode: cpn.code,
+        items: [
+          { name: "صنف مرتجع أ 200", qty: 1 },
+          { name: "صنف مرتجع 300", qty: 1 }
+        ],
+        invoiceDiscountValue: 50,
+        invoiceDiscountIsPct: false,
+        expectedCouponDiscount: 50,
+        expectedPosNet: 400,
+        batch1Items: [{ name: "صنف مرتجع 300", qty: 1 }],
+        batch1Label: "صنف 300 غير مشمول بالكوبون (نصيب خصم الفاتورة 10% فقط)",
+        expectedBatch1Net: 270,
+        batch2Items: [{ name: "صنف مرتجع أ 200", qty: 1 }],
+        batch2Label: "صنف أ 200 المشمول بالكوبون (10% فاتورة + 50 كوبون)",
+        expectedBatch2Net: 130
+      });
+    }
+  );
+
+  // ==========================================================================
   // تسجيل نتيجة سيناريو E2E المتكامل لمرتجعات الكوبونات
   // ==========================================================================
   await page.waitForTimeout(500);
@@ -410,12 +782,12 @@ export async function runE2ECouponsReturns({ closeOnFinish = true, openDashboard
   const suiteStatus = failedCases > 0 ? "failed" : "passed";
   const suiteMessage =
     failedCases > 0
-      ? `فشل ${failedCases} من أصل 6 حالات اختبار في Suite مرتجعات الكوبونات (TC_016 - TC_021).`
-      : `تم تنفيذ جميع حالات مرتجعات الكوبونات بنجاح (6/6 حالات + التحقق من ${suiteReturnAssertions.length} فواتير مرتجع محفوظة).`;
+      ? `فشل ${failedCases} من أصل 12 حالة اختبار في Suite مرتجعات الكوبونات وخصومات POS (TC_016 - TC_027).`
+      : `تم تنفيذ جميع حالات مرتجعات الكوبونات وخصومات POS بنجاح (12/12 حالة + التحقق من ${suiteReturnAssertions.length} فواتير مرتجع محفوظة).`;
 
   recordCase({
     id: "e2e-coupons-returns-flow",
-    title: "سيناريو E2E متكامل: مرتجعات فواتير كوبونات الخصم (TC_016 - TC_021)",
+    title: "سيناريو E2E متكامل: مرتجعات فواتير كوبونات الخصم وخصومات نقطة البيع (TC_016 - TC_027)",
     suite,
     type: "e2e",
     status: suiteStatus,
