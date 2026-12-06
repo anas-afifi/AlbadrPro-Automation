@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getLoggedInSession, closeSharedSession } from "./auth-session.js";
-import { CouponsPage, SalesInvoicePage } from "../pages/index.js";
+import { CouponsPage, SalesInvoicePage, SalesReturnPage } from "../pages/index.js";
 
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const recordScript = path.join(directory, "scripts", "record-result.js");
@@ -68,16 +68,17 @@ export async function runE2ECoupons({ closeOnFinish = true, openDashboard = true
     let status = "passed";
     let message = "تم تنفيذ الاختبار بنجاح";
     const assertions = [];
-    const assertCheck = (label, expected, actual, passed) => {
+    const assertCheck = (label, expected, actual, passed, throwOnFail = true) => {
       assertions.push({
         label: String(label),
         expected: String(expected),
         actual: String(actual),
         passed: Boolean(passed)
       });
-      if (!passed) {
+      if (!passed && throwOnFail) {
         throw new Error(`فشل التحقق (${label}): المتوقع [${expected}]، الفعلي [${actual}]`);
       }
+      return Boolean(passed);
     };
     try {
       const detail = await fn(assertCheck);
@@ -99,6 +100,7 @@ export async function runE2ECoupons({ closeOnFinish = true, openDashboard = true
   // ==========================================================================
   const couponsPage = new CouponsPage(page);
   const salesPage = new SalesInvoicePage(page);
+  const salesReturnPage = new SalesReturnPage(page);
 
   const gotoCoupons = () => couponsPage.open();
   const openCreateCouponModal = () => couponsPage.openCreateModal();
@@ -148,7 +150,7 @@ export async function runE2ECoupons({ closeOnFinish = true, openDashboard = true
     return topRow;
   }
 
-  console.log("\n=== [Coupons Suite - POM] تشغيل اختبارات كوبونات الخصم (25 حالة + E2E) ===");
+  console.log("\n=== [Coupons Suite - POM] تشغيل اختبارات كوبونات الخصم (26 حالة + E2E) ===");
 
   // تنظيف أي كوبونات قديمة مرتبطة بأصناف الاختبار لضمان قابلية إعادة التشغيل (Idempotency)
   await couponsPage.cleanupTestCoupons();
@@ -1032,6 +1034,110 @@ export async function runE2ECoupons({ closeOnFinish = true, openDashboard = true
   );
 
   // ==========================================================================
+  // خامساً: حالات اختبار المرتجع مع كوبونات الخصم على مستوى الصنف (TC_029)
+  // القاعدة: عند عمل مرتجع من فاتورة بها كوبون مطبق على صنف محدد فقط، لا يُوزع خصم الكوبون
+  // على الأصناف الأخرى غير المشمولة بالخصم؛ بل يُحسب خصم الكوبون على الصنف المشمول فقط.
+  // ==========================================================================
+
+  // TC_029: مرتجع صنف غير مشمول بكوبون الصنف (صنف كوبون 100) من فاتورة تحتوي قميص قطن (عليه كوبون 50) + صنف كوبون 100
+  await runTC(
+    "coupon-tc-029",
+    "TC_029 (مرتجع كوبون الصنف): عدم توزيع خصم كوبون الصنف (قميص قطن - 50) على الصنف غير المشمول (صنف كوبون 100) عند المرتجع",
+    [
+      "فتح فاتورة مبيعات وإضافة «قميص قطن» (200) + «صنف كوبون 100» (100)",
+      "تطبيق كوبون الصنف (مبلغ 50 على قميص قطن فقط) والتحقق من الخصم (50.00) والصافي (250.00) وحفظ الفاتورة",
+      "فتح شاشة «إنشاء مرتجع» من الفاتورة المحفوظة وإرجاع «صنف كوبون 100» فقط (كمية 1)",
+      "التحقق من عدم تطبيق أي خصم كوبون على «صنف كوبون 100»: الإجمالي=100.00، الخصم=0.00، الصافي=100.00",
+      "التحقق عند التبديل لإرجاع «قميص قطن» فقط (كمية 1): تطبيق كامل خصم الكوبون (50.00) عليه فقط ليكون الصافي=150.00"
+    ],
+    async (assertCheck) => {
+      if (!state.itemCouponCode) throw new Error("لم يتم إنشاء كوبون الصنف (قميص قطن - 50) في TC_002");
+
+      await openSalesCreate();
+      await addSalesItem({ name: "قميص قطن", qty: 1 });
+      await addSalesItem({ name: "صنف كوبون 100", qty: 1 });
+
+      const app = await applyCouponCode(state.itemCouponCode);
+      assertCheck(
+        "الفاتورة الأصلية قبل الحفظ (قميص قطن 200 + صنف كوبون 100 = 300، خصم كوبون الصنف 50)",
+        "إجمالي 300.00 | خصم 50.00 | صافي 250.00",
+        `إجمالي ${app.invoiceTotal.toFixed(2)} | خصم ${app.couponDiscount.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+        app.valid &&
+          Math.abs(app.invoiceTotal - 300) <= 0.05 &&
+          Math.abs(app.couponDiscount - 50) <= 0.05 &&
+          Math.abs(app.invoiceNet - 250) <= 0.05
+      );
+
+      await saveSalesInvoice();
+      const savedInvoice = await assertSavedSalesInvoice({
+        assertCheck,
+        tcLabel: "TC_029",
+        couponCode: state.itemCouponCode,
+        expectedTotal: 300,
+        expectedDiscount: 50,
+        expectedNet: 250
+      });
+
+      await salesReturnPage.openReturnFromSalesInvoice(savedInvoice.returnHref);
+
+      // 1) إرجاع الصنف غير المشمول بالكوبون فقط: «صنف كوبون 100»
+      await salesReturnPage.setInvoiceReturnItemQty("صنف كوبون 100", 1);
+      const retNonCoupon = await salesReturnPage.readInvoiceReturnSummary();
+      const nonCouponDiscountLabel = retNonCoupon.discountIsPercentage
+        ? `${retNonCoupon.discount.toFixed(2)}%`
+        : retNonCoupon.discount.toFixed(2);
+      const nonCouponOk =
+        Math.abs(retNonCoupon.invoiceTotal - 100) <= 0.05 &&
+        Math.abs(retNonCoupon.discount - 0) <= 0.05 &&
+        Math.abs(retNonCoupon.invoiceNet - 100) <= 0.05;
+
+      assertCheck(
+        "مرتجع «صنف كوبون 100» (غير مشمول بكوبون الصنف) — يجب ألا يُوزّع عليه خصم الكوبون",
+        "إجمالي 100.00 | خصم 0.00 | صافي 100.00",
+        `إجمالي ${retNonCoupon.invoiceTotal.toFixed(2)} | خصم ${nonCouponDiscountLabel} | صافي ${retNonCoupon.invoiceNet.toFixed(2)}`,
+        nonCouponOk,
+        false
+      );
+
+      // 2) تصفير «صنف كوبون 100» والتبديل لإرجاع «قميص قطن» (الصنف المشمول بكوبون 50)
+      await salesReturnPage.setInvoiceReturnItemQty("صنف كوبون 100", 0);
+      await salesReturnPage.setInvoiceReturnItemQty("قميص قطن", 1);
+      const retCouponItem = await salesReturnPage.readInvoiceReturnSummary();
+      const couponItemDiscountLabel = retCouponItem.discountIsPercentage
+        ? `${retCouponItem.discount.toFixed(2)}%`
+        : retCouponItem.discount.toFixed(2);
+      const couponItemOk =
+        Math.abs(retCouponItem.invoiceTotal - 200) <= 0.05 &&
+        Math.abs(retCouponItem.invoiceNet - 150) <= 0.05;
+
+      assertCheck(
+        "مرتجع «قميص قطن» (الصنف المشمول بكوبون 50) — يجب خصم الـ 50 بالكامل عليه فقط",
+        "إجمالي 200.00 | خصم 50.00 | صافي 150.00",
+        `إجمالي ${retCouponItem.invoiceTotal.toFixed(2)} | خصم ${couponItemDiscountLabel} | صافي ${retCouponItem.invoiceNet.toFixed(2)}`,
+        couponItemOk,
+        false
+      );
+
+      if (!nonCouponOk || !couponItemOk) {
+        const errs = [];
+        if (!nonCouponOk) {
+          errs.push(
+            `توزيع خاطئ لخصم الكوبون على «صنف كوبون 100» غير المشمول (خصم=${nonCouponDiscountLabel}، صافي=${retNonCoupon.invoiceNet.toFixed(2)} بدلاً من 100.00)`
+          );
+        }
+        if (!couponItemOk) {
+          errs.push(
+            `عدم تطبيق كامل خصم الكوبون (50) على «قميص قطن» عند المرتجع (خصم=${couponItemDiscountLabel}، صافي=${retCouponItem.invoiceNet.toFixed(2)} بدلاً من 150.00)`
+          );
+        }
+        throw new Error(errs.join(" | "));
+      }
+
+      return `نجح التحقق من المرتجع مع كوبون الصنف (${state.itemCouponCode}): مرتجع «صنف كوبون 100» بدون خصم (صافي=100.00)، ومرتجع «قميص قطن» بخصم 50.00 كامل (صافي=150.00)`;
+    }
+  );
+
+  // ==========================================================================
   // تسجيل نتيجة سيناريو E2E المتكامل للـ Suite
   // ==========================================================================
   await page.waitForTimeout(500);
@@ -1043,8 +1149,8 @@ export async function runE2ECoupons({ closeOnFinish = true, openDashboard = true
   const suiteStatus = failedCases > 0 ? "failed" : "passed";
   const suiteMessage =
     failedCases > 0
-      ? `فشل ${failedCases} من أصل 25 حالة اختبار في Suite كوبونات الخصم.`
-      : `تم تنفيذ Suite كوبونات الخصم بالكامل بنجاح (25/25 حالة اختبار + التحقق من ${suiteInvoiceAssertions.length} فواتير مبيعات محفوظة بكوبون خصم).`;
+      ? `فشل ${failedCases} من أصل 26 حالة اختبار في Suite كوبونات الخصم.`
+      : `تم تنفيذ Suite كوبونات الخصم بالكامل بنجاح (26/26 حالة اختبار + التحقق من ${suiteInvoiceAssertions.length} فواتير مبيعات محفوظة بكوبون خصم).`;
 
   recordCase({
     id: "e2e-coupons-full-flow",

@@ -224,4 +224,66 @@ export class SalesReturnPage extends BasePage {
       };
     });
   }
+
+  /**
+   * فتح شاشة «إنشاء مرتجع» الخاصة بفاتورة مبيعات محفوظة (/invoices/return/sales/{id}/create)
+   */
+  async openReturnFromSalesInvoice(returnHref) {
+    if (!returnHref) throw new Error("رابط إنشاء المرتجع للفاتورة غير متوفر");
+    await this.page.goto(returnHref, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await this.page.locator("table tbody tr input.quantity_to_be_returned").first().waitFor({ state: "visible", timeout: 15000 });
+    await this.page.waitForTimeout(500);
+  }
+
+  /**
+   * ضبط كمية المرتجع لصنف محدد داخل شاشة مرتجع فاتورة المبيعات عبر أزرار +/-
+   */
+  async setInvoiceReturnItemQty(itemName, targetQty) {
+    const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const row = this.page
+      .locator("table tbody tr", {
+        hasText: new RegExp("(?<!\\d)" + escapeRegex(itemName) + "(?!\\d)")
+      })
+      .first();
+    await row.waitFor({ state: "visible", timeout: 10000 });
+
+    const qtyInput = row.locator("input.quantity_to_be_returned").first();
+    const plusBtn = row.locator("button.plus.btn_quantity_to_be_returned").first();
+    const minusBtn = row.locator("button.btn_quantity_to_be_returned:not(.plus)").first();
+
+    let currentQty = Math.round(parseFloat((await qtyInput.inputValue()) || "0"));
+    const desired = Math.round(Number(targetQty));
+
+    while (currentQty < desired) {
+      await plusBtn.click();
+      await this.page.waitForTimeout(300);
+      const nextQty = Math.round(parseFloat((await qtyInput.inputValue()) || "0"));
+      if (nextQty === currentQty) break;
+      currentQty = nextQty;
+    }
+    while (currentQty > desired) {
+      await minusBtn.click();
+      await this.page.waitForTimeout(300);
+      const nextQty = Math.round(parseFloat((await qtyInput.inputValue()) || "0"));
+      if (nextQty === currentQty) break;
+      currentQty = nextQty;
+    }
+    await this.page.waitForTimeout(500);
+    return currentQty;
+  }
+
+  /**
+   * قراءة ملخص حسابات شاشة مرتجع فاتورة المبيعات (الإجمالي، الخصم ونوعه، الضريبة، الصافي)
+   */
+  async readInvoiceReturnSummary() {
+    return this.page.evaluate(() => ({
+      invoiceTotal: parseFloat(document.getElementById("invoice_total")?.value || "0"),
+      discount: parseFloat(document.getElementById("discount")?.value || "0"),
+      discountIsPercentage: Boolean(document.getElementById("percent3")?.checked),
+      couponDiscountOriginal: parseFloat(document.getElementById("coupon_discount")?.value || "0"),
+      invoiceVats: parseFloat(document.getElementById("total_added_tax")?.value || "0"),
+      invoiceNet: parseFloat(document.getElementById("invoice_net")?.value || "0"),
+      payment: parseFloat(document.getElementById("payment")?.value || "0")
+    }));
+  }
 }

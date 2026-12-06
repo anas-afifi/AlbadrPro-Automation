@@ -39,7 +39,11 @@ export class SalesInvoicePage extends BasePage {
       const s2Input = this.page.locator(".select2-container--open .select2-search__field").first();
       await s2Input.waitFor({ state: "visible", timeout: 8000 });
       await s2Input.fill(name);
-      await this.page.waitForTimeout(800);
+      const anyOpt = this.page
+        .locator(".select2-results__option:not(.loading-results):not(.select2-results__message)")
+        .first();
+      await anyOpt.waitFor({ state: "visible", timeout: 10000 });
+      await this.page.waitForTimeout(400);
 
       const exactOpt = this.page
         .locator(".select2-results__option:not(.loading-results):not(.select2-results__message)", {
@@ -219,12 +223,16 @@ export class SalesInvoicePage extends BasePage {
       const tr = document.querySelector("table tbody tr");
       if (!tr) return null;
       const tds = Array.from(tr.querySelectorAll("td")).map((td) => td.innerText.trim().replace(/\s+/g, " "));
+      const returnAnchor = Array.from(tr.querySelectorAll("a")).find(
+        (a) => (a.getAttribute("href") || "").includes("/invoices/return/sales/") || (a.innerText || "").includes("مرتجع")
+      );
       return {
         invoiceNo: tds[1] || "",
         clientName: tds[2] || "",
         date: tds[4] || "",
         savedNetText: tds[7] || "",
-        savedNet: parseFloat((tds[7] || "0").replace(/[^0-9.-]/g, ""))
+        savedNet: parseFloat((tds[7] || "0").replace(/[^0-9.-]/g, "")),
+        returnHref: returnAnchor ? returnAnchor.href : ""
       };
     });
   }
