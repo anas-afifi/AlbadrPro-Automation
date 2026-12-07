@@ -771,6 +771,295 @@ export async function runE2ECouponsReturns({ closeOnFinish = true, openDashboard
   );
 
   // ==========================================================================
+  // مرتجعات فواتير المبيعات لأصناف شاملة وغير شاملة ضريبة 15% على البيع والشراء (TC_028 - TC_033)
+  // ==========================================================================
+
+  // TC_028: مرتجع كلي لصنف غير شامل ضريبة 15% (بيع وشراء) + كوبون فاتورة 10%
+  await runTC(
+    "coupon-return-tc-028",
+    "TC_028 (مرتجع ضريبة بيع وشراء 15%): مرتجع كلي لصنف غير شامل ضريبة (100) + كوبون فاتورة 10% (ضريبة 13.50 | صافي 103.50)",
+    [
+      "إنشاء كوبون فاتورة نسبة 10%",
+      "إنشاء وحفظ فاتورة مبيعات بصنف «صنف مرتجع ضريبة بيع وشراء غير شامل (100)» وتطبيق الكوبون (خصم 10 | ضريبة 13.50 | صافي 103.50)",
+      "فتح مرتجع الفاتورة وعمل مرتجع كلي والتحقق من استرداد الضريبة (13.50) والصافي (103.50)",
+      "حفظ المرتجع والتحقق منه في /invoices/sale-returns"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: true,
+        value: "10",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_028: ${cpn.errorText}`);
+
+      await salesPage.openCreate();
+      await salesPage.addItem({ name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: 1 });
+      const app = await salesPage.applyCoupon(cpn.code);
+      assertCheck(
+        "حسابات فاتورة البيع (غير شامل 15% بيع وشراء + كوبون 10%)",
+        "خصم 10.00 | ضريبة 13.50 | صافي 103.50",
+        `خصم ${app.couponDiscount.toFixed(2)} | ضريبة ${app.invoiceVats.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+        app.valid && Math.abs(app.couponDiscount - 10) <= 0.05 && Math.abs(app.invoiceVats - 13.5) <= 0.05 && Math.abs(app.invoiceNet - 103.5) <= 0.05
+      );
+      await salesPage.saveInvoice();
+
+      await returnPage.openReturnForLatestSalesInvoice();
+      await returnPage.setReturnQuantities({ all: true });
+      const ret = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("ضريبة المرتجع الكلي (15% على 90)", "13.50", ret.totalAddedTax.toFixed(2), Math.abs(ret.totalAddedTax - 13.5) <= 0.05);
+      assertCheck("صافي المرتجع الكلي (غير شامل 15% بيع وشراء)", "103.50", ret.invoiceNet.toFixed(2), Math.abs(ret.invoiceNet - 103.5) <= 0.05);
+
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_028", couponCode: cpn.code, expectedNet: 103.5 });
+      return `نجح المرتجع الكلي لصنف غير شامل ضريبة بيع وشراء 15%: ضريبة=13.50، صافي مسترد=103.50`;
+    }
+  );
+
+  // TC_029: مرتجع كلي لصنف شامل ضريبة 15% (بيع وشراء) + كوبون مبلغ ثابت 20 على الفاتورة
+  await runTC(
+    "coupon-return-tc-029",
+    "TC_029 (مرتجع ضريبة بيع وشراء 15%): مرتجع كلي لصنف شامل ضريبة (115) + كوبون مبلغ 20 (ضريبة 12.00 | صافي 92.00)",
+    [
+      "إنشاء كوبون فاتورة مبلغ ثابت 20",
+      "إنشاء وحفظ فاتورة بصنف «صنف مرتجع ضريبة بيع وشراء شامل (115)» وتطبيق الكوبون (خصم 20 من الأصل | ضريبة 12.00 | صافي 92.00)",
+      "فتح مرتجع الفاتورة وعمل مرتجع كلي والتحقق من استرداد الضريبة (12.00) والصافي (92.00)",
+      "حفظ المرتجع والتحقق منه في /invoices/sale-returns"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: false,
+        value: "20",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_029: ${cpn.errorText}`);
+
+      await salesPage.openCreate();
+      await salesPage.addItem({ name: "صنف مرتجع ضريبة بيع وشراء شامل (115)", qty: 1 });
+      const app = await salesPage.applyCoupon(cpn.code);
+      assertCheck(
+        "حسابات فاتورة البيع (شامل 15% بيع وشراء + كوبون 20)",
+        "خصم 20.00 | ضريبة 12.00 | صافي 92.00",
+        `خصم ${app.couponDiscount.toFixed(2)} | ضريبة ${app.invoiceVats.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+        app.valid && Math.abs(app.couponDiscount - 20) <= 0.05 && Math.abs(app.invoiceVats - 12) <= 0.05 && Math.abs(app.invoiceNet - 92) <= 0.05
+      );
+      await salesPage.saveInvoice();
+
+      await returnPage.openReturnForLatestSalesInvoice();
+      await returnPage.setReturnQuantities({ all: true });
+      const ret = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("ضريبة المرتجع الكلي (15% على 80)", "12.00", ret.totalAddedTax.toFixed(2), Math.abs(ret.totalAddedTax - 12) <= 0.05);
+      assertCheck("صافي المرتجع الكلي (شامل 15% بيع وشراء)", "92.00", ret.invoiceNet.toFixed(2), Math.abs(ret.invoiceNet - 92) <= 0.05);
+
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_029", couponCode: cpn.code, expectedNet: 92 });
+      return `نجح المرتجع الكلي لصنف شامل ضريبة بيع وشراء 15%: ضريبة=12.00، صافي مسترد=92.00`;
+    }
+  );
+
+  // TC_030: مرتجع جزئي لكمية 1 من أصل 2 لصنف غير شامل ضريبة 15% (بيع وشراء) + كوبون 10%
+  await runTC(
+    "coupon-return-tc-030",
+    "TC_030 (مرتجع ضريبة بيع وشراء 15%): مرتجع جزئي لكمية 1 من 2 لصنف غير شامل ضريبة (207 -> مسترد 103.50)",
+    [
+      "إنشاء كوبون فاتورة نسبة 10%",
+      "إنشاء فاتورة بكمية 2 من «صنف مرتجع ضريبة بيع وشراء غير شامل (100)» وتطبيق الكوبون (ضريبة 27.00 | صافي 207.00)",
+      "فتح مرتجع الفاتورة وإرجاع كمية 1 فقط والتحقق من الضريبة (13.50) والصافي (103.50)",
+      "حفظ المرتجع والتحقق منه في /invoices/sale-returns"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: true,
+        value: "10",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_030: ${cpn.errorText}`);
+
+      await salesPage.openCreate();
+      await salesPage.addItem({ name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: 2 });
+      const app = await salesPage.applyCoupon(cpn.code);
+      assertCheck(
+        "حسابات فاتورة البيع (كمية 2 غير شامل + كوبون 10%)",
+        "خصم 20.00 | ضريبة 27.00 | صافي 207.00",
+        `خصم ${app.couponDiscount.toFixed(2)} | ضريبة ${app.invoiceVats.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+        app.valid && Math.abs(app.couponDiscount - 20) <= 0.05 && Math.abs(app.invoiceVats - 27) <= 0.05 && Math.abs(app.invoiceNet - 207) <= 0.05
+      );
+      await salesPage.saveInvoice();
+
+      await returnPage.openReturnForLatestSalesInvoice();
+      await returnPage.setReturnQuantities({ items: [{ name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: 1 }] });
+      const ret = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("ضريبة المرتجع الجزئي (كمية 1 من 2)", "13.50", ret.totalAddedTax.toFixed(2), Math.abs(ret.totalAddedTax - 13.5) <= 0.05);
+      assertCheck("صافي المرتجع الجزئي (كمية 1 من 2)", "103.50", ret.invoiceNet.toFixed(2), Math.abs(ret.invoiceNet - 103.5) <= 0.05);
+
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_030", couponCode: cpn.code, expectedNet: 103.5 });
+      return `نجح المرتجع الجزئي (1 من 2) لصنف غير شامل ضريبة بيع وشراء 15%: ضريبة=13.50، صافي مسترد=103.50`;
+    }
+  );
+
+  // TC_031: مرتجع جزئي لكمية 1 من أصل 2 لصنف شامل ضريبة 15% (بيع وشراء) + كوبون صنف 20%
+  await runTC(
+    "coupon-return-tc-031",
+    "TC_031 (مرتجع ضريبة بيع وشراء 15%): مرتجع جزئي لكمية 1 من 2 لصنف شامل ضريبة + كوبون صنف 20% (184 -> مسترد 92.00)",
+    [
+      "إنشاء كوبون صنف نسبة 20% على «صنف مرتجع ضريبة بيع وشراء شامل (115)»",
+      "إنشاء فاتورة بكمية 2 وتطبيق كوبون الصنف (خصم 40 | ضريبة 24.00 | صافي 184.00)",
+      "فتح مرتجع الفاتورة وإرجاع كمية 1 فقط والتحقق من الضريبة (12.00) والصافي (92.00)",
+      "حفظ المرتجع والتحقق منه في /invoices/sale-returns"
+    ],
+    async (assertCheck) => {
+      await couponsPage.cleanupTestCoupons(/صنف مرتجع ضريبة بيع وشراء شامل/);
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "item",
+        itemName: "صنف مرتجع ضريبة بيع وشراء شامل (115)",
+        isPercentage: true,
+        value: "20",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: null
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون الصنف TC_031: ${cpn.errorText}`);
+
+      await salesPage.openCreate();
+      await salesPage.addItem({ name: "صنف مرتجع ضريبة بيع وشراء شامل (115)", qty: 2 });
+      const app = await salesPage.applyCoupon(cpn.code);
+      assertCheck(
+        "حسابات فاتورة البيع (كمية 2 شامل + كوبون صنف 20%)",
+        "خصم 40.00 | ضريبة 24.00 | صافي 184.00",
+        `خصم ${app.couponDiscount.toFixed(2)} | ضريبة ${app.invoiceVats.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+        app.valid && Math.abs(app.couponDiscount - 40) <= 0.05 && Math.abs(app.invoiceVats - 24) <= 0.05 && Math.abs(app.invoiceNet - 184) <= 0.05
+      );
+      await salesPage.saveInvoice();
+
+      await returnPage.openReturnForLatestSalesInvoice();
+      await returnPage.setReturnQuantities({ items: [{ name: "صنف مرتجع ضريبة بيع وشراء شامل (115)", qty: 1 }] });
+      const ret = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("ضريبة المرتجع الجزئي (كمية 1 من 2 شامل)", "12.00", ret.totalAddedTax.toFixed(2), Math.abs(ret.totalAddedTax - 12) <= 0.05);
+      assertCheck("صافي المرتجع الجزئي (كمية 1 من 2 شامل)", "92.00", ret.invoiceNet.toFixed(2), Math.abs(ret.invoiceNet - 92) <= 0.05);
+
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_031", couponCode: cpn.code, expectedNet: 92 });
+      return `نجح المرتجع الجزئي (1 من 2) لصنف شامل ضريبة بيع وشراء 15% مع كوبون الصنف 20%: ضريبة=12.00، صافي مسترد=92.00`;
+    }
+  );
+
+  // TC_032: مرتجع جزئي على دفعتين لفاتورة مختلطة (شامل 15% بيع وشراء + غير شامل 15% بيع وشراء) + كوبون 10%
+  await runTC(
+    "coupon-return-tc-032",
+    "TC_032 (مرتجع ضريبة بيع وشراء 15%): مرتجع على دفعتين لفاتورة مختلطة (شامل + غير شامل) + كوبون 10% (103.50 + 103.50 = 207)",
+    [
+      "إنشاء كوبون فاتورة نسبة 10%",
+      "إنشاء فاتورة بـ «صنف مرتجع ضريبة بيع وشراء شامل (115)» + «صنف مرتجع ضريبة بيع وشراء غير شامل (100)» وتطبيق الكوبون (ضريبة 27 | صافي 207)",
+      "الدفعة 1: مرتجع الصنف الشامل والتحقق من الضريبة (13.50) والصافي (103.50)",
+      "الدفعة 2: مرتجع الصنف غير الشامل والتحقق من الضريبة (13.50) والصافي (103.50) وتطابق المجموع (207.00)"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: true,
+        value: "10",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_032: ${cpn.errorText}`);
+
+      await salesPage.openCreate();
+      await salesPage.addItem({ name: "صنف مرتجع ضريبة بيع وشراء شامل (115)", qty: 1 });
+      await salesPage.addItem({ name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: 1 });
+      const app = await salesPage.applyCoupon(cpn.code);
+      assertCheck(
+        "حسابات الفاتورة المختلطة قبل المرتجع (شامل + غير شامل + 10%)",
+        "خصم 20.00 | ضريبة 27.00 | صافي 207.00",
+        `خصم ${app.couponDiscount.toFixed(2)} | ضريبة ${app.invoiceVats.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+        app.valid && Math.abs(app.couponDiscount - 20) <= 0.05 && Math.abs(app.invoiceVats - 27) <= 0.05 && Math.abs(app.invoiceNet - 207) <= 0.05
+      );
+      await salesPage.saveInvoice();
+
+      const invInfo = await returnPage.openReturnForLatestSalesInvoice();
+      await returnPage.setReturnQuantities({ items: [{ name: "صنف مرتجع ضريبة بيع وشراء شامل (115)", qty: 1 }] });
+      const ret1 = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("الدفعة 1 (شامل 15%): الضريبة والصافي", "ضريبة 13.50 | صافي 103.50", `ضريبة ${ret1.totalAddedTax.toFixed(2)} | صافي ${ret1.invoiceNet.toFixed(2)}`, Math.abs(ret1.totalAddedTax - 13.5) <= 0.05 && Math.abs(ret1.invoiceNet - 103.5) <= 0.05);
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_032 (#1)", couponCode: cpn.code, expectedNet: 103.5 });
+
+      await returnPage.openReturnByUrl(invInfo.returnUrl);
+      await returnPage.setReturnQuantities({ items: [{ name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: 1 }] });
+      const ret2 = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("الدفعة 2 (غير شامل 15%): الضريبة والصافي", "ضريبة 13.50 | صافي 103.50", `ضريبة ${ret2.totalAddedTax.toFixed(2)} | صافي ${ret2.invoiceNet.toFixed(2)}`, Math.abs(ret2.totalAddedTax - 13.5) <= 0.05 && Math.abs(ret2.invoiceNet - 103.5) <= 0.05);
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_032 (#2)", couponCode: cpn.code, expectedNet: 103.5 });
+
+      const sumNet = +(ret1.invoiceNet + ret2.invoiceNet).toFixed(2);
+      const sumVat = +(ret1.totalAddedTax + ret2.totalAddedTax).toFixed(2);
+      assertCheck("تطابق مجموع المرتجعين والضريبة", "ضريبة 27.00 | صافي 207.00", `ضريبة ${sumVat.toFixed(2)} | صافي ${sumNet.toFixed(2)}`, Math.abs(sumVat - 27) <= 0.05 && Math.abs(sumNet - 207) <= 0.05);
+      return `تطابق مجموع المرتجعين للفاتورة المختلطة (شامل + غير شامل): ضريبة=27.00، صافي=207.00`;
+    }
+  );
+
+  // TC_033: مرتجع جزئي على دفعتين لفاتورة مختلطة (غير شامل 15% بيع وشراء + معفى 150) + كوبون 10%
+  await runTC(
+    "coupon-return-tc-033",
+    "TC_033 (مرتجع ضريبة بيع وشراء 15%): مرتجع على دفعتين لفاتورة مختلطة (خاضع 100 + معفى 150) + كوبون 10% (135 + 103.50 = 238.50)",
+    [
+      "إنشاء كوبون فاتورة نسبة 10%",
+      "إنشاء فاتورة بـ «صنف مرتجع ضريبة بيع وشراء غير شامل (100)» + «صنف كوبون 150» معفى وتطبيق الكوبون (ضريبة 13.50 | صافي 238.50)",
+      "الدفعة 1: مرتجع الصنف المعفى (150) والتحقق من الضريبة (0.00) والصافي (135.00)",
+      "الدفعة 2: مرتجع الصنف الخاضع (100) والتحقق من الضريبة (13.50) والصافي (103.50) وتطابق المجموع (238.50)"
+    ],
+    async (assertCheck) => {
+      const cpn = await couponsPage.createCoupon({
+        appliesTo: "invoice",
+        isPercentage: true,
+        value: "10",
+        isActive: true,
+        expireIn: "2026-12-31",
+        usageLimit: "20"
+      });
+      if (!cpn.saved) throw new Error(`فشل إنشاء كوبون TC_033: ${cpn.errorText}`);
+
+      await salesPage.openCreate();
+      await salesPage.addItem({ name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: 1 });
+      await salesPage.addItem({ name: "صنف كوبون 150", qty: 1 });
+      const app = await salesPage.applyCoupon(cpn.code);
+      assertCheck(
+        "حسابات الفاتورة المختلطة قبل المرتجع (خاضع + معفى + 10%)",
+        "خصم 25.00 | ضريبة 13.50 | صافي 238.50",
+        `خصم ${app.couponDiscount.toFixed(2)} | ضريبة ${app.invoiceVats.toFixed(2)} | صافي ${app.invoiceNet.toFixed(2)}`,
+        app.valid && Math.abs(app.couponDiscount - 25) <= 0.05 && Math.abs(app.invoiceVats - 13.5) <= 0.05 && Math.abs(app.invoiceNet - 238.5) <= 0.05
+      );
+      await salesPage.saveInvoice();
+
+      const invInfo = await returnPage.openReturnForLatestSalesInvoice();
+      await returnPage.setReturnQuantities({ items: [{ name: "صنف كوبون 150", qty: 1 }] });
+      const ret1 = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("الدفعة 1 (معفى 150): الضريبة والصافي", "ضريبة 0.00 | صافي 135.00", `ضريبة ${ret1.totalAddedTax.toFixed(2)} | صافي ${ret1.invoiceNet.toFixed(2)}`, Math.abs(ret1.totalAddedTax - 0) <= 0.05 && Math.abs(ret1.invoiceNet - 135) <= 0.05);
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_033 (#1)", couponCode: cpn.code, expectedNet: 135 });
+
+      await returnPage.openReturnByUrl(invInfo.returnUrl);
+      await returnPage.setReturnQuantities({ items: [{ name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: 1 }] });
+      const ret2 = await returnPage.readReturnFromInvoiceSummary();
+      assertCheck("الدفعة 2 (خاضع 15%): الضريبة والصافي", "ضريبة 13.50 | صافي 103.50", `ضريبة ${ret2.totalAddedTax.toFixed(2)} | صافي ${ret2.invoiceNet.toFixed(2)}`, Math.abs(ret2.totalAddedTax - 13.5) <= 0.05 && Math.abs(ret2.invoiceNet - 103.5) <= 0.05);
+      await returnPage.saveReturnFromInvoice();
+      await assertSavedReturn({ assertCheck, tcLabel: "TC_033 (#2)", couponCode: cpn.code, expectedNet: 103.5 });
+
+      const sumNet = +(ret1.invoiceNet + ret2.invoiceNet).toFixed(2);
+      assertCheck("تطابق مجموع المرتجعين (135 + 103.50 = 238.50)", "238.50", sumNet.toFixed(2), Math.abs(sumNet - 238.5) <= 0.05);
+      return `تطابق مجموع المرتجعين للفاتورة المختلطة (خاضع 15% + معفى): 135.00 + 103.50 = 238.50`;
+    }
+  );
+
+  // ==========================================================================
   // تسجيل نتيجة سيناريو E2E المتكامل لمرتجعات الكوبونات
   // ==========================================================================
   await page.waitForTimeout(500);
@@ -782,12 +1071,12 @@ export async function runE2ECouponsReturns({ closeOnFinish = true, openDashboard
   const suiteStatus = failedCases > 0 ? "failed" : "passed";
   const suiteMessage =
     failedCases > 0
-      ? `فشل ${failedCases} من أصل 12 حالة اختبار في Suite مرتجعات الكوبونات وخصومات POS (TC_016 - TC_027).`
-      : `تم تنفيذ جميع حالات مرتجعات الكوبونات وخصومات POS بنجاح (12/12 حالة + التحقق من ${suiteReturnAssertions.length} فواتير مرتجع محفوظة).`;
+      ? `فشل ${failedCases} من أصل 18 حالة اختبار في Suite مرتجعات الكوبونات وضريبة البيع والشراء (TC_016 - TC_033).`
+      : `تم تنفيذ جميع حالات مرتجعات الكوبونات وخصومات POS وضريبة البيع والشراء بنجاح (18/18 حالة + التحقق من ${suiteReturnAssertions.length} فواتير مرتجع محفوظة).`;
 
   recordCase({
     id: "e2e-coupons-returns-flow",
-    title: "سيناريو E2E متكامل: مرتجعات فواتير كوبونات الخصم وخصومات نقطة البيع (TC_016 - TC_027)",
+    title: "سيناريو E2E متكامل: مرتجعات فواتير كوبونات الخصم وخصومات POS وضريبة 15% بيع وشراء (TC_016 - TC_033)",
     suite,
     type: "e2e",
     status: suiteStatus,

@@ -24,7 +24,10 @@ const COUPON_ITEMS = [
   { name: "صنف مرتجع 400", qty: "100", buyPrice: "200", sellPrice: "400", vatOnSell: "0" },
   { name: "صنف مرتجع 300", qty: "100", buyPrice: "150", sellPrice: "300", vatOnSell: "0" },
   { name: "صنف مرتجع أ 200", qty: "100", buyPrice: "100", sellPrice: "200", vatOnSell: "0" },
-  { name: "صنف مرتجع ب 200", qty: "100", buyPrice: "100", sellPrice: "200", vatOnSell: "0" }
+  { name: "صنف مرتجع ب 200", qty: "100", buyPrice: "100", sellPrice: "200", vatOnSell: "0" },
+  // أصناف مرتجعات ضريبة 15% على البيع والشراء (شامل وغير شامل)
+  { name: "صنف مرتجع ضريبة بيع وشراء غير شامل (100)", qty: "100", buyPrice: "50", sellPrice: "100", vatOnBuy: "1", vatOnSell: "1" },
+  { name: "صنف مرتجع ضريبة بيع وشراء شامل (115)", qty: "100", buyPrice: "57.5", sellPrice: "115", vatOnBuy: "2", vatOnSell: "2" }
 ];
 
 export async function runCouponsSetup({ closeOnFinish = true, openDashboard = false, suite = "coupons" } = {}) {

@@ -118,7 +118,12 @@ export class CouponsPage extends BasePage {
 
     await modal.locator('button[type="submit"]').first().click();
     const resp = await respPromise;
-    await this.page.waitForTimeout(900);
+    if (resp && resp.status() < 400) {
+      await this.page.locator(".modal.show").first().waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+      await this.page.waitForTimeout(300);
+    } else {
+      await this.page.waitForTimeout(900);
+    }
 
     const modalStillOpen = await this.page.locator(".modal.show").count();
     const html5Invalid = await this.page.evaluate(() => {

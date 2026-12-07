@@ -93,23 +93,20 @@ export class ItemsPage extends BasePage {
 
       await this.qtyInput.fill(item.qty);
 
-      // ضبط الضريبة ("0" معفي، "1" غير شامل 15%، "2" شامل 15%)
-      await this.page.evaluate((vatMode) => {
-        const setSelect = (sel, val) => {
-          if (!sel) return;
-          sel.value = val;
-          sel.dispatchEvent(new Event("change", { bubbles: true }));
-          if (window.jQuery) {
-            window.jQuery(sel).val(val).trigger("change");
-            if (window.jQuery(sel).selectpicker) window.jQuery(sel).selectpicker("refresh");
-          }
-        };
-        setSelect(document.getElementById("vat_on_buy"), "0");
-        setSelect(document.getElementById("vat_on_sell"), vatMode);
-
-        if (vatMode !== "0") {
-          const vatIdSel = document.getElementById("vat_on_sell_id");
-          if (vatIdSel) {
+      // ضبط الضريبة على الشراء والبيع ("0" معفي، "1" غير شامل 15%، "2" شامل 15%)
+      await this.page.evaluate(
+        ({ vatBuyMode, vatSellMode }) => {
+          const setSelect = (sel, val) => {
+            if (!sel) return;
+            sel.value = val;
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            if (window.jQuery) {
+              window.jQuery(sel).val(val).trigger("change");
+              if (window.jQuery(sel).selectpicker) window.jQuery(sel).selectpicker("refresh");
+            }
+          };
+          const pickVatOption = (vatIdSel) => {
+            if (!vatIdSel) return;
             const vatOpt =
               Array.from(vatIdSel.options).find((o) => o.value && o.textContent.includes("15")) ||
               Array.from(vatIdSel.options).find((o) => o.value && o.textContent.includes("القيمة المضافة")) ||
@@ -123,9 +120,16 @@ export class ItemsPage extends BasePage {
                 if (window.jQuery(vatIdSel).selectpicker) window.jQuery(vatIdSel).selectpicker("refresh");
               }
             }
-          }
-        }
-      }, item.vatOnSell || "0");
+          };
+
+          setSelect(document.getElementById("vat_on_buy"), vatBuyMode);
+          if (vatBuyMode !== "0") pickVatOption(document.getElementById("vat_on_buy_id"));
+
+          setSelect(document.getElementById("vat_on_sell"), vatSellMode);
+          if (vatSellMode !== "0") pickVatOption(document.getElementById("vat_on_sell_id"));
+        },
+        { vatBuyMode: item.vatOnBuy || "0", vatSellMode: item.vatOnSell || "0" }
+      );
 
       await this.page.waitForTimeout(300);
       await this.buyPriceInput.fill(item.buyPrice);
