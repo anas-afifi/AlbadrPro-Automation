@@ -203,7 +203,9 @@ export class SalesReturnPage extends BasePage {
     await this.page.waitForTimeout(1000);
 
     if (resp && resp.status() >= 400) {
-      throw new Error(`فشل حفظ المرتجع من الفاتورة (HTTP ${resp.status()})`);
+      const bodyText = await resp.text().catch(() => "");
+      const detail = bodyText ? ` — ${bodyText.replace(/\s+/g, " ").slice(0, 220)}` : "";
+      throw new Error(`فشل حفظ المرتجع من الفاتورة (HTTP ${resp.status()})${detail}`);
     }
     return { status: resp ? resp.status() : 200, url: this.page.url() };
   }
