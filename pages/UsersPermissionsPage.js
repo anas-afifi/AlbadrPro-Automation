@@ -102,4 +102,68 @@ export class UsersPermissionsPage extends BasePage {
     }
     return this.getPermissionState(permissionValue);
   }
+
+  async findUserEditUrl(username = AUTH_USERNAME) {
+    await this.openUsers();
+    const href = await this.page.evaluate((user) => {
+      const rows = Array.from(document.querySelectorAll("table tbody tr"));
+      const match = rows.find((tr) => tr.innerText.includes(user));
+      if (!match) return null;
+      const editLink = Array.from(match.querySelectorAll("a[href]")).find((a) =>
+        /\/users\/\d+\/edit/.test(a.getAttribute("href") || "")
+      );
+      return editLink ? editLink.getAttribute("href") : null;
+    }, username);
+    if (!href) throw new Error(`لم يتم العثور على رابط تعديل المستخدم (${username})`);
+    return href;
+  }
+
+  async setUserPermissions(permMap = {}, { username = AUTH_USERNAME, confirmPassword = AUTH_PASSWORD } = {}) {
+    const editUrl = await this.findUserEditUrl(username);
+    await this.goto(editUrl);
+    await this.page.locator('input[type="checkbox"][name="permissions[]"]').first().waitFor({ state: "attached", timeout: 15000 });
+    await this.page.waitForTimeout(300);
+
+    const before = await this.page.evaluate((map) => {
+      const states = {};
+      for (const [val, enabled] of Object.entries(map)) {
+        const cb = document.querySelector(`input[type="checkbox"][name="permissions[]"][value="${val}"]`);
+        states[val] = cb ? { exists: true, prev: Boolean(cb.checked) } : { exists: false, prev: false };
+        if (cb) {
+          cb.checked = Boolean(enabled);
+          cb.dispatchEvent(new Event("change", { bubbles: true }));
+          if (window.jQuery) window.jQuery(cb).prop("checked", Boolean(enabled)).trigger("change");
+        }
+      }
+      return states;
+    }, permMap);
+
+    const postPromise = this.page
+      .waitForResponse((r) => /\/users\/\d+/.test(r.url()) && ["POST", "PUT", "PATCH"].includes(r.request().method()), { timeout: 20000 })
+      .catch(() => null);
+
+    await this.page.evaluate(() => {
+      const btn =
+        document.querySelector('button[type="submit"].auth-submit') ||
+        document.querySelector('form[action*="/users/"] button[type="submit"]');
+      if (btn) btn.click();
+    });
+    await this.page.waitForTimeout(800);
+
+    const pwdInput = this.page.locator('.modal.show input[name="password"], #check-user-login-form input[name="password"]:visible').first();
+    if (await pwdInput.isVisible().catch(() => false)) {
+      await pwdInput.fill(confirmPassword);
+      await this.page.evaluate(() => {
+        const btn =
+          document.querySelector('#check-user-login-form button[type="submit"]') ||
+          document.querySelector('.modal.show button[type="submit"]');
+        if (btn) btn.click();
+      });
+    }
+
+    await postPromise;
+    await this.page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+    await this.page.waitForTimeout(800);
+    return before;
+  }
 }

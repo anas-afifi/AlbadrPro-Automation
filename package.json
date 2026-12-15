@@ -11,11 +11,13 @@
     "clean": "node scripts/clean.js",
     "setup": "node scripts/run-setup-account.js",
     "setup:coupons": "node scripts/run-setup-coupons.js",
+    "setup:offers": "node scripts/run-setup-offers.js",
     "setup:items-profit": "node scripts/run-setup-items-profit.js",
     "suite:maintenance": "node scripts/run-suite.js e2e",
     "suite:e2e": "node scripts/run-suite.js e2e",
     "suite:coupons": "node scripts/run-suite-coupons.js",
     "suite:coupons-returns": "node scripts/run-suite-coupons-returns.js",
+    "suite:offers": "node scripts/run-suite-offers.js",
     "suite:items-profit": "node scripts/run-suite-items-profit.js",
     "suite:all": "node scripts/run-suite-all.js",
     "suite:all:test": "node scripts/run-env.js test suite:all",
@@ -24,6 +26,7 @@
     "e2e:maintenance": "node scripts/run-e2e-maintenance.js",
     "e2e:coupons": "node scripts/run-e2e-coupons.js",
     "e2e:coupons-returns": "node scripts/run-e2e-coupons-returns.js",
+    "e2e:offers": "node scripts/run-e2e-offers.js",
     "e2e:items-profit": "node scripts/run-e2e-items-profit.js"
   },
   "dependencies": {

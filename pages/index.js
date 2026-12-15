@@ -4,6 +4,8 @@ export { VatsPage } from "./VatsPage.js";
 export { CatalogSetupPage } from "./CatalogSetupPage.js";
 export { ItemsPage } from "./ItemsPage.js";
 export { CouponsPage } from "./CouponsPage.js";
+export { OffersPage } from "./OffersPage.js";
+export { OffersReportPage } from "./OffersReportPage.js";
 export { SalesInvoicePage } from "./SalesInvoicePage.js";
 export { UsersPermissionsPage } from "./UsersPermissionsPage.js";
 export { ItemsProfitReportPage } from "./ItemsProfitReportPage.js";
