@@ -19,12 +19,17 @@ const OFFER_ITEMS = [
   { name: "صنف هدية مجانية 50", qty: "200", buyPrice: "25", sellPrice: "50", vatOnSell: "0" },
   { name: "صنف باقة أ 150", qty: "200", buyPrice: "75", sellPrice: "150", vatOnSell: "0" },
   { name: "صنف باقة ب 250", qty: "200", buyPrice: "125", sellPrice: "250", vatOnSell: "0" },
-  { name: "صنف تخفيض 300", qty: "200", buyPrice: "150", sellPrice: "300", vatOnSell: "0" }
+  { name: "صنف تخفيض 300", qty: "200", buyPrice: "150", sellPrice: "300", vatOnSell: "0" },
+  { name: "صنف عرض إضافي 120", qty: "200", buyPrice: "60", sellPrice: "120", vatOnSell: "0" },
+  { name: "صنف عرض إضافي 180", qty: "200", buyPrice: "90", sellPrice: "180", vatOnSell: "0" }
 ];
 
 // 1x1 transparent PNG bytes for image upload tests
 const TINY_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+// Minimal valid 1x1 JPEG bytes for JPG image upload tests
+const TINY_JPG_BASE64 =
+  "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
 
 export async function runOffersSetup({ closeOnFinish = true, openDashboard = false, suite = "offers" } = {}) {
   const { page } = await getLoggedInSession({ slowMo: 250 });
@@ -104,12 +109,13 @@ export async function runOffersSetup({ closeOnFinish = true, openDashboard = fal
     return `تم التحقق من ${itemResults.length} أصناف (جديد: ${createdCount}، موجود مسبقاً: ${itemResults.length - createdCount})`;
   });
 
-  await runStep("5. تجهيز ملفات الاختبار المرفقة (صورة PNG صالحة + ملف PDF غير مدعوم)", async () => {
+  await runStep("5. تجهيز ملفات الاختبار المرفقة (صورة PNG و JPG صالحة + ملف PDF غير مدعوم)", async () => {
     const assetsDir = path.join(directory, "test-results", "offers-assets");
     mkdirSync(assetsDir, { recursive: true });
     writeFileSync(path.join(assetsDir, "valid-offer.png"), Buffer.from(TINY_PNG_BASE64, "base64"));
+    writeFileSync(path.join(assetsDir, "valid-offer.jpg"), Buffer.from(TINY_JPG_BASE64, "base64"));
     writeFileSync(path.join(assetsDir, "invalid-offer.pdf"), "%PDF-1.4\n% Fake PDF for validation test\n");
-    return "تم إنشاء valid-offer.png و invalid-offer.pdf في test-results/offers-assets";
+    return "تم إنشاء valid-offer.png و valid-offer.jpg و invalid-offer.pdf في test-results/offers-assets";
   });
 
   await page.waitForTimeout(400);

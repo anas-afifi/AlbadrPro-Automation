@@ -3,17 +3,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getLoggedInSession, closeSharedSession } from "./auth-session.js";
 import {
+  ItemsPage,
   OffersPage,
   OffersReportPage,
   SalesInvoicePage,
   SettingsPage,
   UsersPermissionsPage
 } from "../pages/index.js";
+import { runExtendedOfferCases } from "./offers-extended-cases.js";
 
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const recordScript = path.join(directory, "scripts", "record-result.js");
 const assetsDir = path.join(directory, "test-results", "offers-assets");
 const validPngPath = path.join(assetsDir, "valid-offer.png");
+const validJpgPath = path.join(assetsDir, "valid-offer.jpg");
 const invalidPdfPath = path.join(assetsDir, "invalid-offer.pdf");
 
 function recordCase({
@@ -71,6 +74,7 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
   const salesPage = new SalesInvoicePage(page);
   const settingsPage = new SettingsPage(page);
   const permsPage = new UsersPermissionsPage(page);
+  const itemsPage = new ItemsPage(page);
 
   const suiteStartedAt = new Date().toISOString();
   const suiteStartTime = Date.now();
@@ -80,10 +84,13 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
 
   const runTag = String(Date.now()).slice(-5);
   const today = formatDate(0);
+  const tomorrow = formatDate(1);
   const nextMonth = formatDate(30);
   const yesterday = formatDate(-1);
   const lastWeek = formatDate(-7);
   const nextWeek = formatDate(7);
+  const futureStart = formatDate(45);
+  const futureEnd = formatDate(60);
 
   // Shared state across test cases
   const state = {
@@ -171,7 +178,7 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
     });
   }
 
-  console.log("\n=== [Offers Suite - POM] تشغيل اختبارات ميزة العروض (58 حالة اختبار + E2E) ===");
+  console.log("\n=== [Offers Suite - POM] تشغيل اختبارات ميزة العروض (99 حالة اختبار + E2E) ===");
   await offersPage.cleanupTestOffers("AUTO_OFFER_", 20);
 
   // ==========================================================================
@@ -1584,6 +1591,25 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
       return "تعامل التقرير مع النتائج الفارغة بسلاسة دون أخطاء";
     }
   );
+
+  // ==========================================================================
+  // 9) حالات الاستكمال و E2E الإضافية (41 حالة غير مكررة من BackLog 779)
+  // ==========================================================================
+  await runExtendedOfferCases({
+    page,
+    offersPage,
+    reportPage,
+    salesPage,
+    settingsPage,
+    permsPage,
+    itemsPage,
+    runTC,
+    getDiscountTypeValues,
+    state,
+    dates: { today, yesterday, tomorrow, lastWeek, nextWeek, nextMonth, futureStart, futureEnd },
+    assets: { validPngPath, validJpgPath, invalidPdfPath },
+    runTag
+  });
 
   // ==========================================================================
   // تسجيل ملخص الـ E2E Suite بالكامل للـ Dashboard

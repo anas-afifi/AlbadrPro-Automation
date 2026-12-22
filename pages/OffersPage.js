@@ -5,12 +5,12 @@ export class OffersPage extends BasePage {
     super(page);
     this.createBtn = page.locator('a[href*="/sale-offers/create"]').first();
     this.modal = page.locator(".modal.show").first();
-    this.filterForm = page.locator("#offers-filter");
-    this.filterSearchInput = page.locator('#offers-filter input[name="search"]');
-    this.filterFromInput = page.locator('#offers-filter input[name="from"]');
-    this.filterToInput = page.locator('#offers-filter input[name="to"]');
-    this.filterStatusSelect = page.locator('#offers-filter select[name="status"]');
-    this.filterSubmitBtn = page.locator('#offers-filter button[type="submit"]');
+    this.filterForm = page.locator("#page-filter, #offers-filter").first();
+    this.filterSearchInput = page.locator('form#page-filter input[name="search"], form#offers-filter input[name="search"]').first();
+    this.filterFromInput = page.locator('form#page-filter input[name="from"], form#offers-filter input[name="from"]').first();
+    this.filterToInput = page.locator('form#page-filter input[name="to"], form#offers-filter input[name="to"]').first();
+    this.filterStatusSelect = page.locator('form#page-filter select[name="status"], form#offers-filter select[name="status"]').first();
+    this.filterSubmitBtn = page.locator('form#page-filter button[type="submit"], form#offers-filter button[type="submit"]').first();
   }
 
   async open() {
@@ -21,7 +21,7 @@ export class OffersPage extends BasePage {
   async getIndexMetadata() {
     return this.page.evaluate(() => {
       const headers = Array.from(document.querySelectorAll("table thead th")).map((th) => th.innerText.trim());
-      const filter = document.getElementById("offers-filter");
+      const filter = document.querySelector("#page-filter, #offers-filter");
       const statusSel = filter?.querySelector('select[name="status"]');
       const addBtn = document.querySelector('a[href*="/sale-offers/create"]');
       return {
@@ -46,7 +46,7 @@ export class OffersPage extends BasePage {
     }
     if (from !== undefined) {
       await this.page.evaluate((val) => {
-        const el = document.querySelector('#offers-filter input[name="from"]');
+        const el = document.querySelector('form#page-filter input[name="from"], form#offers-filter input[name="from"]');
         if (el) {
           el.removeAttribute("readonly");
           el.value = val;
@@ -56,7 +56,7 @@ export class OffersPage extends BasePage {
     }
     if (to !== undefined) {
       await this.page.evaluate((val) => {
-        const el = document.querySelector('#offers-filter input[name="to"]');
+        const el = document.querySelector('form#page-filter input[name="to"], form#offers-filter input[name="to"]');
         if (el) {
           el.removeAttribute("readonly");
           el.value = val;
@@ -67,7 +67,7 @@ export class OffersPage extends BasePage {
     if (status !== undefined) {
       await this.filterStatusSelect.selectOption(String(status), { force: true });
       await this.page.evaluate((val) => {
-        const s = document.querySelector('#offers-filter select[name="status"]');
+        const s = document.querySelector('form#page-filter select[name="status"], form#offers-filter select[name="status"]');
         if (s && window.jQuery) window.jQuery(s).val(val).trigger("change");
       }, String(status));
     }
@@ -434,6 +434,23 @@ export class OffersPage extends BasePage {
       dialogMessage,
       afterMessage
     };
+  }
+
+  async deactivateOfferByName(offerName) {
+    try {
+      const row = await this.findRowByText(offerName);
+      if ((await row.count()) === 0) return false;
+      const editBtn = row.locator('a[href*="/edit"]').first();
+      if ((await editBtn.count()) === 0) return false;
+      await editBtn.click();
+      await this.modal.locator("form").first().waitFor({ state: "visible", timeout: 10000 });
+      await this.page.waitForTimeout(350);
+      await this.fillForm(this.modal, { status: "0" });
+      const res = await this.submitForm(this.modal);
+      return res.saved;
+    } catch {
+      return false;
+    }
   }
 
   async cleanupTestOffers(prefix = "AUTO_OFFER_", maxRounds = 30) {

@@ -144,10 +144,37 @@ export class ItemsPage extends BasePage {
 
       if (postResp && postResp.status() >= 400) {
         const body = await postResp.text().catch(() => "");
+        if (postResp.status() === 422 && /مُستخدمة من قبل|مستخدمة من قبل|مستخدم من قبل|already been taken|\\u0645\\u064f\\u0633\\u062a\\u062e\\u062f\\u0645/i.test(body)) {
+          results.push({ name: item.name, status: "exists" });
+          continue;
+        }
         throw new Error(`فشل حفظ الصنف "${item.name}" (HTTP ${postResp.status()}): ${body.slice(0, 200)}`);
       }
       results.push({ name: item.name, status: "created", sellPrice: item.sellPrice });
     }
     return results;
+  }
+
+  async getItemStock(itemName) {
+    await this.open();
+    const searchInput = this.page.locator('form input[name="search"], input[type="search"]').first();
+    if (await searchInput.isVisible().catch(() => false)) {
+      await searchInput.fill(itemName);
+      const submitBtn = this.page.locator('form button[type="submit"]').first();
+      if (await submitBtn.isVisible().catch(() => false)) {
+        await submitBtn.click();
+        await this.page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+      }
+      await this.page.waitForTimeout(500);
+    }
+    return this.page.evaluate((name) => {
+      const rows = Array.from(document.querySelectorAll("table tbody tr"));
+      const match = rows.find((tr) => tr.innerText.includes(name));
+      if (!match) return null;
+      const tds = Array.from(match.querySelectorAll("td")).map((td) => td.innerText.replace(/\s+/g, " ").trim());
+      // Find numeric stock cell (usually contains quantity)
+      const numericCells = tds.map((t) => parseFloat(t.replace(/[^0-9.-]/g, ""))).filter((n) => !Number.isNaN(n));
+      return { text: match.innerText.replace(/\s+/g, " ").trim(), cells: tds, numericCells };
+    }, itemName);
   }
 }

@@ -236,4 +236,33 @@ export class SalesInvoicePage extends BasePage {
       };
     });
   }
+
+  async addByBarcode(barcode) {
+    const bcInput = this.page.locator('#search-barcode, input[name*="barcode"], input[placeholder*="باركود"]').first();
+    await bcInput.waitFor({ state: "visible", timeout: 8000 });
+    await bcInput.fill(String(barcode));
+    const calcPromise = this.page
+      .waitForResponse((r) => /invoice|item|barcode|offer/i.test(r.url()), { timeout: 6000 })
+      .catch(() => null);
+    await bcInput.press("Enter");
+    await calcPromise;
+    await this.page.waitForTimeout(700);
+  }
+
+  async getItemsTableInfo() {
+    return this.page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll("#items-table tbody tr, table.invoice-items tbody tr"));
+      return {
+        rowCount: rows.length,
+        rowsText: rows.map((tr) => tr.innerText.replace(/\s+/g, " ").trim()),
+        totalQty: parseFloat(document.getElementById("total_quantity")?.value || "0")
+      };
+    });
+  }
+
+  async openPurchaseCreate() {
+    await this.goto("invoices/purchases/create");
+    await this.itemSearchContainer.waitFor({ state: "visible", timeout: 15000 });
+    await this.page.waitForTimeout(400);
+  }
 }
