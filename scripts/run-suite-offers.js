@@ -7,6 +7,9 @@ import { runE2EOffers } from "./run-e2e-offers.js";
 await clearSuiteResults("offers");
 console.log("🧹 تم مسح نتائج العروض السابقة تلقائياً قبل بدء Suite العروض");
 
+// تشغيل وفتح الداش بورد في البداية لمتابعة النتائج مباشرة أثناء التشغيل
+await ensureAndOpenDashboard({ suite: "offers" });
+
 // تشغيل تجهيز الحساب + Suite العروض في نفس المتصفح بتسجيل دخول واحد فقط
 await getLoggedInSession({ slowMo: 40 });
 
@@ -24,7 +27,6 @@ try {
   console.error("✖ توقف التنفيذ:", err?.message || err);
 } finally {
   await closeSharedSession();
-  await ensureAndOpenDashboard({ suite: "offers" });
 }
 
 if (hasError) process.exit(1);
