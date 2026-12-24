@@ -36,7 +36,10 @@ export class ItemsPage extends BasePage {
       // اختيار التصنيف إن تم تحديده في بيانات الصنف
       if (item.categoryName) {
         await this.page.evaluate((catName) => {
-          const catSel = document.getElementById("category_id") || document.querySelector('select[name="category_id"]');
+          const catSel =
+            document.getElementById("category_id") ||
+            document.querySelector('select[name="category_id"]') ||
+            document.querySelector("select.category-level-select");
           if (!catSel) return;
           const opt = Array.from(catSel.options).find((o) => o.textContent.trim().includes(catName));
           if (opt) {
@@ -44,11 +47,21 @@ export class ItemsPage extends BasePage {
             catSel.dispatchEvent(new Event("change", { bubbles: true }));
             if (window.jQuery) {
               window.jQuery(catSel).val(opt.value).trigger("change");
-              if (window.jQuery(catSel).selectpicker) window.jQuery(catSel).selectpicker("refresh");
+              if (window.jQuery(catSel).selectpicker) {
+                try {
+                  window.jQuery(catSel).selectpicker("val", opt.value);
+                  window.jQuery(catSel).selectpicker("refresh");
+                } catch {}
+              }
+            }
+            const hiddenCat = document.querySelector('input[type="hidden"][name="category_id"]');
+            if (hiddenCat) {
+              hiddenCat.value = opt.value;
+              hiddenCat.dispatchEvent(new Event("change", { bubbles: true }));
             }
           }
         }, item.categoryName);
-        await this.page.waitForTimeout(200);
+        await this.page.waitForTimeout(350);
       }
 
       // اختيار الوحدة الأساسية إذا لم تكن محددة

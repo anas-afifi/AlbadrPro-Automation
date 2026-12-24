@@ -405,8 +405,11 @@ export async function runOfferReturnCases({
 
         await returnPage.openReturnForLatestSalesInvoice();
         const rows = await returnPage.readReturnTableRows();
-        const firstRowName = rows[0]?.itemName || bundleOfferName;
-        await returnPage.setReturnQuantities({ items: [{ name: firstRowName, qty: 1 }] });
+        const bundlePartialTargets =
+          rows.length > 0
+            ? rows.map((r) => ({ name: r.itemName, qty: 1 }))
+            : [{ name: bundleOfferName, qty: 1 }];
+        await returnPage.setReturnQuantities({ items: bundlePartialTargets });
         const retSum = await returnPage.readReturnFromInvoiceSummary();
         assertCheck("صافي المسترد في المرتجع الجزئي (1 باقة = 300.50)", "300.50", retSum.invoiceNet.toFixed(2), Math.abs(retSum.invoiceNet - 300.5) <= 1);
 

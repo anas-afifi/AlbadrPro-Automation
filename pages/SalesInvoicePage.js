@@ -34,6 +34,7 @@ export class SalesInvoicePage extends BasePage {
     const beforeTotalQty = await getTotalQty();
 
     const pickAndAddOnce = async (targetQty) => {
+      const qtyBeforePick = await getTotalQty();
       await this.itemSearchContainer.waitFor({ state: "visible", timeout: 10000 });
       await this.itemSearchContainer.click();
       const s2Input = this.page.locator(".select2-container--open .select2-search__field").first();
@@ -44,6 +45,10 @@ export class SalesInvoicePage extends BasePage {
         .first();
       await anyOpt.waitFor({ state: "visible", timeout: 10000 });
       await this.page.waitForTimeout(400);
+
+      const autoAddCalcPromise = this.page
+        .waitForResponse((r) => r.url().includes("invoice/items/discount"), { timeout: 2000 })
+        .catch(() => null);
 
       const exactOpt = this.page
         .locator(".select2-results__option:not(.loading-results):not(.select2-results__message)", {
@@ -58,6 +63,14 @@ export class SalesInvoicePage extends BasePage {
           .first();
         await opt.waitFor({ state: "visible", timeout: 10000 });
         await opt.click();
+      }
+
+      // بعض العروض (مثل أصناف العرض / Bundle) تُضاف تلقائياً لجدول الفاتورة بمجرد اختيارها من القائمة دون الضغط على زر الإضافة
+      await autoAddCalcPromise;
+      await this.page.waitForTimeout(350);
+      const qtyAfterPick = await getTotalQty();
+      if (qtyAfterPick > qtyBeforePick) {
+        return;
       }
 
       // انتظار اكتمال تحميل سعر الصنف وبيانات الضريبة قبل تعديل الكمية
@@ -251,7 +264,9 @@ export class SalesInvoicePage extends BasePage {
 
   async getItemsTableInfo() {
     return this.page.evaluate(() => {
-      const rows = Array.from(document.querySelectorAll("#items-table tbody tr, table.invoice-items tbody tr"));
+      const rows = Array.from(
+        document.querySelectorAll("#items-table tbody tr, table.invoice-items tbody tr, table.zui-table.mb-0 tbody tr")
+      );
       return {
         rowCount: rows.length,
         rowsText: rows.map((tr) => tr.innerText.replace(/\s+/g, " ").trim()),
