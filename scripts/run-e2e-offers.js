@@ -7,10 +7,12 @@ import {
   OffersPage,
   OffersReportPage,
   SalesInvoicePage,
+  SalesReturnPage,
   SettingsPage,
   UsersPermissionsPage
 } from "../pages/index.js";
 import { runExtendedOfferCases } from "./offers-extended-cases.js";
+import { runOfferReturnCases } from "./offers-return-cases.js";
 
 const directory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const recordScript = path.join(directory, "scripts", "record-result.js");
@@ -72,6 +74,7 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
   const offersPage = new OffersPage(page);
   const reportPage = new OffersReportPage(page);
   const salesPage = new SalesInvoicePage(page);
+  const returnPage = new SalesReturnPage(page);
   const settingsPage = new SettingsPage(page);
   const permsPage = new UsersPermissionsPage(page);
   const itemsPage = new ItemsPage(page);
@@ -178,7 +181,7 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
     });
   }
 
-  console.log("\n=== [Offers Suite - POM] تشغيل اختبارات ميزة العروض (99 حالة اختبار + E2E) ===");
+  console.log("\n=== [Offers Suite - POM] تشغيل اختبارات ميزة العروض (111 حالة اختبار + E2E) ===");
   await offersPage.cleanupTestOffers("AUTO_OFFER_", 20);
 
   // ==========================================================================
@@ -1608,6 +1611,23 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
     state,
     dates: { today, yesterday, tomorrow, lastWeek, nextWeek, nextMonth, futureStart, futureEnd },
     assets: { validPngPath, validJpgPath, invalidPdfPath },
+    runTag
+  });
+
+  // ==========================================================================
+  // 10) حالات مرتجعات المبيعات مع العروض (12 حالة تغطي جميع أنواع العروض الأربعة)
+  // ==========================================================================
+  await runOfferReturnCases({
+    page,
+    offersPage,
+    salesPage,
+    returnPage,
+    settingsPage,
+    itemsPage,
+    runTC,
+    getDiscountTypeValues,
+    state,
+    dates: { today, yesterday, tomorrow, lastWeek, nextWeek, nextMonth, futureStart, futureEnd },
     runTag
   });
 

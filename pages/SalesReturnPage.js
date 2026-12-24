@@ -288,4 +288,31 @@ export class SalesReturnPage extends BasePage {
       payment: parseFloat(document.getElementById("payment")?.value || "0")
     }));
   }
+
+  /**
+   * قراءة صفوف جدول الأصناف في شاشة مرتجع فاتورة المبيعات
+   */
+  async readReturnTableRows() {
+    return this.page.evaluate(() => {
+      return Array.from(document.querySelectorAll("table tbody tr"))
+        .map((tr) => {
+          const tds = Array.from(tr.querySelectorAll("td"));
+          const qtyInput = tr.querySelector("input.quantity_to_be_returned");
+          if (!qtyInput) return null;
+          const soldQty = parseFloat((tds[3]?.innerText || "0").replace(/[^0-9.]/g, "")) || 0;
+          const alreadyReturned = parseFloat((tds[5]?.innerText || "0").replace(/[^0-9.]/g, "")) || 0;
+          return {
+            itemName: (tds[1]?.innerText || "").replace(/\s+/g, " ").trim(),
+            soldQty,
+            alreadyReturned,
+            remaining: Math.max(0, soldQty - alreadyReturned),
+            currentReturnQty: parseFloat(qtyInput.value || "0") || 0,
+            maxAttr: qtyInput.getAttribute("max"),
+            disabled: Boolean(qtyInput.disabled),
+            readOnly: Boolean(qtyInput.readOnly)
+          };
+        })
+        .filter(Boolean);
+    });
+  }
 }
