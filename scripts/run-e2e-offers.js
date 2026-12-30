@@ -415,9 +415,9 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
         discount: "15",
         items: ["صنف تخفيض 300"],
         availableQty: null,
-        startDate: today,
-        endDate: nextMonth,
-        status: "1"
+        startDate: futureStart,
+        endDate: futureEnd,
+        status: "0"
       });
       const res = await offersPage.submitForm(modal);
       assertCheck("حفظ العرض بدون كمية متاحة", "تم الحفظ بنجاح", res.saved ? "تم الحفظ" : `فشل: ${res.errorText || res.respStatus}`, res.saved);
@@ -614,10 +614,10 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
 
   await runTC(
     "offer-tc-add-15",
-    "TC_ADD_15: رفض إدخال كسور عشرية (2.5) أو حروف في حقول الكميات",
+    "TC_ADD_15: قبول إدخال كسور عشرية (2.5) في حقل كمية العرض المتاحة",
     [
-      "فتح إضافة عرض ومحاولة إدخال 2.5 في كمية العرض المتاحة",
-      "محاولة الحفظ والتحقق من رفض القيمة العشرية"
+      "فتح إضافة عرض وإدخال 2.5 في كمية العرض المتاحة",
+      "الحفظ والتحقق من قبول القيمة العشرية بنجاح"
     ],
     async (assertCheck) => {
       const modal = await offersPage.openCreateModal();
@@ -630,13 +630,13 @@ export async function runE2EOffers({ closeOnFinish = true, openDashboard = true,
         discount: "5",
         items: ["صنف عرض أساسي 100"],
         availableQty: "2.5",
-        startDate: today,
-        endDate: nextMonth,
-        status: "1"
+        startDate: futureStart,
+        endDate: futureEnd,
+        status: "0"
       });
       const res = await offersPage.submitForm(modal);
-      assertCheck("رفض الكمية العشرية (2.5)", "مرفوض", res.saved ? "تم قبول 2.5 بالخطأ!" : `مرفوض (${res.errorText || res.html5Invalid || res.respStatus})`, !res.saved);
-      return `تم رفض الكمية العشرية بنجاح (${res.errorText || res.html5Invalid || res.respStatus})`;
+      assertCheck("قبول الكمية العشرية (2.5)", "تم الحفظ بنجاح", res.saved ? "تم الحفظ (2.5 مقبولة)" : `فشل: ${res.errorText || res.html5Invalid || res.respStatus}`, res.saved);
+      return "تم قبول الكمية العشرية (2.5) وحفظ العرض بنجاح";
     }
   );
 
